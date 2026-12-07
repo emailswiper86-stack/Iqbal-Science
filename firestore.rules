@@ -1,0 +1,288 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny everything unless explicitly permitted below
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isVerifiedEmail() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedEmail() && (
+        request.auth.token.email == 'flexautomationai@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isTeacher() {
+      return isSignedIn() && (
+        isAdmin() ||
+        exists(/databases/$(database)/documents/teachers/$(request.auth.uid))
+      );
+    }
+
+    // Entity validation blueprints
+    function isValidNote(data) {
+      return data.keys().hasAll([
+        'title',
+        'subject',
+        'grade',
+        'teacherName',
+        'summary',
+        'content',
+        'attachmentUrl',
+        'authorId',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'title',
+        'subject',
+        'grade',
+        'teacherName',
+        'summary',
+        'content',
+        'attachmentUrl',
+        'authorId',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.title is string && data.title.size() >= 2 && data.title.size() <= 160 &&
+      data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 40 &&
+      data.subject in ['Physics', 'Chemistry', 'Biology', 'Mathematics', 'Computer Science'] &&
+      data.grade is string && data.grade.size() >= 2 && data.grade.size() <= 30 &&
+      data.grade in ['9th', '10th', '1st Year', '2nd Year', 'Entry Test'] &&
+      data.teacherName is string && data.teacherName.size() >= 2 && data.teacherName.size() <= 100 &&
+      data.summary is string && data.summary.size() >= 5 && data.summary.size() <= 400 &&
+      data.content is string && data.content.size() >= 10 && data.content.size() <= 40000 &&
+      data.attachmentUrl is string && data.attachmentUrl.size() <= 500 &&
+      data.authorId is string && isValidId(data.authorId) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidAchiever(data) {
+      return data.keys().hasAll([
+        'name',
+        'score',
+        'session',
+        'badge',
+        'subjectHighlight',
+        'photoUrl',
+        'sortOrder',
+        'authorId',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'name',
+        'score',
+        'session',
+        'badge',
+        'subjectHighlight',
+        'photoUrl',
+        'sortOrder',
+        'authorId',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
+      data.score is string && data.score.size() >= 1 && data.score.size() <= 40 &&
+      data.session is string && data.session.size() >= 2 && data.session.size() <= 80 &&
+      data.badge is string && data.badge.size() >= 2 && data.badge.size() <= 60 &&
+      data.subjectHighlight is string && data.subjectHighlight.size() <= 80 &&
+      data.photoUrl is string && data.photoUrl.size() <= 500 &&
+      data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000 &&
+      data.authorId is string && isValidId(data.authorId) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidSettings(data) {
+      return data.keys().hasAll([
+        'announcementText',
+        'announcementActive',
+        'campusAddress',
+        'classTimings',
+        'whatsappNumber',
+        'mapEmbedUrl',
+        'mapsDirectionsUrl',
+        'updatedBy',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'announcementText',
+        'announcementActive',
+        'campusAddress',
+        'classTimings',
+        'whatsappNumber',
+        'mapEmbedUrl',
+        'mapsDirectionsUrl',
+        'updatedBy',
+        'updatedAt'
+      ]) &&
+      data.announcementText is string && data.announcementText.size() <= 280 &&
+      data.announcementActive is bool &&
+      data.campusAddress is string && data.campusAddress.size() >= 3 && data.campusAddress.size() <= 200 &&
+      data.classTimings is string && data.classTimings.size() >= 3 && data.classTimings.size() <= 140 &&
+      data.whatsappNumber is string && data.whatsappNumber.size() >= 7 && data.whatsappNumber.size() <= 24 &&
+      data.mapEmbedUrl is string && data.mapEmbedUrl.size() <= 600 &&
+      data.mapsDirectionsUrl is string && data.mapsDirectionsUrl.size() <= 600 &&
+      data.updatedBy is string && isValidId(data.updatedBy) &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidTeacherMember(data) {
+      return data.keys().hasAll(['name', 'email', 'subjectSpecialty', 'addedBy', 'createdAt']) &&
+      data.keys().hasOnly(['name', 'email', 'subjectSpecialty', 'addedBy', 'createdAt']) &&
+      data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
+      data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+      data.subjectSpecialty is string && data.subjectSpecialty.size() <= 80 &&
+      data.addedBy is string && isValidId(data.addedBy) &&
+      data.createdAt is timestamp;
+    }
+
+    // Study Notes: public read, authorized teacher write
+    match /notes/{noteId} {
+      allow get: if isValidId(noteId);
+      allow list: if true;
+      allow create: if isSignedIn() &&
+        isValidId(noteId) &&
+        isValidNote(incoming()) &&
+        incoming().authorId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isTeacher();
+      allow update: if isSignedIn() &&
+        isValidId(noteId) &&
+        isValidNote(incoming()) &&
+        incoming().authorId == existing().authorId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title',
+          'subject',
+          'grade',
+          'teacherName',
+          'summary',
+          'content',
+          'attachmentUrl',
+          'updatedAt'
+        ]) &&
+        isTeacher();
+      allow delete: if isSignedIn() && isValidId(noteId) && isTeacher();
+    }
+
+    // Top Achievers: public read, authorized teacher write
+    match /achievers/{achieverId} {
+      allow get: if isValidId(achieverId);
+      allow list: if true;
+      allow create: if isSignedIn() &&
+        isValidId(achieverId) &&
+        isValidAchiever(incoming()) &&
+        incoming().authorId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isTeacher();
+      allow update: if isSignedIn() &&
+        isValidId(achieverId) &&
+        isValidAchiever(incoming()) &&
+        incoming().authorId == existing().authorId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name',
+          'score',
+          'session',
+          'badge',
+          'subjectHighlight',
+          'photoUrl',
+          'sortOrder',
+          'updatedAt'
+        ]) &&
+        isTeacher();
+      allow delete: if isSignedIn() && isValidId(achieverId) && isTeacher();
+    }
+
+    // Academy Settings ('academy' doc): public read, authorized teacher write
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if true;
+      allow create: if isSignedIn() &&
+        isValidId(settingId) &&
+        settingId == 'academy' &&
+        isValidSettings(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        isTeacher();
+      allow update: if isSignedIn() &&
+        isValidId(settingId) &&
+        settingId == 'academy' &&
+        isValidSettings(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'announcementText',
+          'announcementActive',
+          'campusAddress',
+          'classTimings',
+          'whatsappNumber',
+          'mapEmbedUrl',
+          'mapsDirectionsUrl',
+          'updatedBy',
+          'updatedAt'
+        ]) &&
+        isTeacher();
+      allow delete: if false;
+    }
+
+    // Authorized Teachers allowlist (PII isolated)
+    match /teachers/{teacherId} {
+      allow get: if isAdmin() || isOwner(teacherId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() &&
+        isValidId(teacherId) &&
+        isValidTeacherMember(incoming()) &&
+        incoming().addedBy == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(teacherId) &&
+        isValidTeacherMember(incoming()) &&
+        incoming().addedBy == existing().addedBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email', 'subjectSpecialty']);
+      allow delete: if isAdmin() && isValidId(teacherId);
+    }
+
+    // Explicit Admin registry (PII isolated, console-managed)
+    match /admins/{adminId} {
+      allow get: if isOwner(adminId) || isAdmin();
+      allow list, create, update, delete: if false;
+    }
+  }
+}

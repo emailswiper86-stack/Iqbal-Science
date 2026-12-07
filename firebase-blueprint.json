@@ -1,0 +1,278 @@
+{
+  "entities": {
+    "StudyNote": {
+      "title": "StudyNote",
+      "description": "A structured science study note published by an academy teacher for public reading.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "Title of the study note.",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "subject": {
+          "type": "string",
+          "description": "Academic science subject category.",
+          "enum": ["Physics", "Chemistry", "Biology", "Mathematics", "Computer Science"],
+          "maxLength": 40
+        },
+        "grade": {
+          "type": "string",
+          "description": "Target class or grade level.",
+          "enum": ["9th", "10th", "1st Year", "2nd Year", "Entry Test"],
+          "maxLength": 30
+        },
+        "teacherName": {
+          "type": "string",
+          "description": "Name of the authoring teacher.",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "summary": {
+          "type": "string",
+          "description": "Concise summary shown on the catalog card.",
+          "minLength": 5,
+          "maxLength": 400
+        },
+        "content": {
+          "type": "string",
+          "description": "Full rich Markdown and LaTeX study note content.",
+          "minLength": 10,
+          "maxLength": 40000
+        },
+        "attachmentUrl": {
+          "type": "string",
+          "description": "Optional external PDF or Google Drive attachment URL.",
+          "maxLength": 500
+        },
+        "authorId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the teacher who created the note.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-modified timestamp."
+        }
+      },
+      "required": [
+        "title",
+        "subject",
+        "grade",
+        "teacherName",
+        "summary",
+        "content",
+        "attachmentUrl",
+        "authorId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TopAchiever": {
+      "title": "TopAchiever",
+      "description": "A board or entry test high achiever spotlight card.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Student full name.",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "score": {
+          "type": "string",
+          "description": "Obtained marks or percentile score (e.g. 1085/1100).",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "session": {
+          "type": "string",
+          "description": "Board exam session or class.",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "badge": {
+          "type": "string",
+          "description": "Distinction label such as 1st Position.",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "subjectHighlight": {
+          "type": "string",
+          "description": "Program or board highlight.",
+          "maxLength": 80
+        },
+        "photoUrl": {
+          "type": "string",
+          "description": "Optional portrait image path or URL.",
+          "maxLength": 500
+        },
+        "sortOrder": {
+          "type": "number",
+          "description": "Display ordering index."
+        },
+        "authorId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the teacher who created the record.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-modified timestamp."
+        }
+      },
+      "required": [
+        "name",
+        "score",
+        "session",
+        "badge",
+        "subjectHighlight",
+        "photoUrl",
+        "sortOrder",
+        "authorId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AcademySettings": {
+      "title": "AcademySettings",
+      "description": "Academy-wide announcement ticker, campus info, WhatsApp contact, and Google Maps embed URL.",
+      "type": "object",
+      "properties": {
+        "announcementText": {
+          "type": "string",
+          "description": "Top notice bar text.",
+          "maxLength": 280
+        },
+        "announcementActive": {
+          "type": "boolean",
+          "description": "Whether the top announcement ticker is active."
+        },
+        "campusAddress": {
+          "type": "string",
+          "description": "Physical campus address.",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "classTimings": {
+          "type": "string",
+          "description": "Daily academy schedule.",
+          "minLength": 3,
+          "maxLength": 140
+        },
+        "whatsappNumber": {
+          "type": "string",
+          "description": "WhatsApp and phone contact number.",
+          "minLength": 7,
+          "maxLength": 24
+        },
+        "mapEmbedUrl": {
+          "type": "string",
+          "description": "Google Maps embed URL.",
+          "maxLength": 600
+        },
+        "mapsDirectionsUrl": {
+          "type": "string",
+          "description": "Google Maps directions link.",
+          "maxLength": 600
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "Firebase Auth UID of the teacher who last updated settings.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "announcementText",
+        "announcementActive",
+        "campusAddress",
+        "classTimings",
+        "whatsappNumber",
+        "mapEmbedUrl",
+        "mapsDirectionsUrl",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "TeacherMember": {
+      "title": "TeacherMember",
+      "description": "Authorized teacher record granting permission to publish study notes and manage academy details.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Teacher display name.",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Teacher email address (restricted PII).",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "subjectSpecialty": {
+          "type": "string",
+          "description": "Primary teaching subject.",
+          "maxLength": 80
+        },
+        "addedBy": {
+          "type": "string",
+          "description": "Admin UID who authorized this teacher.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server authorization timestamp."
+        }
+      },
+      "required": ["name", "email", "subjectSpecialty", "addedBy", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/StudyNote" },
+      "description": "Published science study notes publicly readable by students and writable by authorized teachers."
+    },
+    "/achievers/{achieverId}": {
+      "schema": { "$ref": "#/entities/TopAchiever" },
+      "description": "Top board and entry test achievers publicly displayed and managed by teachers."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/AcademySettings" },
+      "description": "Academy configuration document ('academy') publicly readable and writable by teachers."
+    },
+    "/teachers/{teacherId}": {
+      "schema": { "$ref": "#/entities/TeacherMember" },
+      "description": "Authorized teacher allowlist with PII isolation (admin/self read only, admin write only)."
+    }
+  }
+}
