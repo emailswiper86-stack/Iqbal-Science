@@ -46,6 +46,20 @@ service cloud.firestore {
       );
     }
 
+    function isValidAttachmentList(list) {
+      return list is list &&
+        list.size() <= 10 &&
+        (list.size() == 0 || (
+          list[0] is map &&
+          list[0].keys().hasAll(['name', 'url', 'mimeType', 'sizeBytes']) &&
+          list[0].keys().hasOnly(['name', 'url', 'mimeType', 'sizeBytes']) &&
+          list[0].name is string && list[0].name.size() <= 200 &&
+          list[0].url is string && list[0].url.size() <= 400000 &&
+          list[0].mimeType is string && list[0].mimeType.size() <= 120 &&
+          list[0].sizeBytes is number && list[0].sizeBytes >= 0
+        ));
+    }
+
     // Entity validation blueprints
     function isValidNote(data) {
       return data.keys().hasAll([
@@ -68,6 +82,7 @@ service cloud.firestore {
         'summary',
         'content',
         'attachmentUrl',
+        'attachments',
         'authorId',
         'createdAt',
         'updatedAt'
@@ -78,9 +93,11 @@ service cloud.firestore {
       data.grade is string && data.grade.size() >= 2 && data.grade.size() <= 30 &&
       data.grade in ['9th', '10th', '1st Year', '2nd Year', 'Entry Test'] &&
       data.teacherName is string && data.teacherName.size() >= 2 && data.teacherName.size() <= 100 &&
-      data.summary is string && data.summary.size() >= 5 && data.summary.size() <= 400 &&
-      data.content is string && data.content.size() >= 10 && data.content.size() <= 40000 &&
-      data.attachmentUrl is string && data.attachmentUrl.size() <= 500 &&
+      data.summary is string && data.summary.size() <= 400 &&
+      data.content is string && data.content.size() <= 40000 &&
+      data.attachmentUrl is string && data.attachmentUrl.size() <= 400000 &&
+      (!('attachments' in data) || isValidAttachmentList(data.attachments)) &&
+      (data.content.size() > 0 || data.attachmentUrl.size() > 0 || ('attachments' in data && data.attachments.size() > 0)) &&
       data.authorId is string && isValidId(data.authorId) &&
       data.createdAt is timestamp &&
       data.updatedAt is timestamp;
@@ -116,7 +133,7 @@ service cloud.firestore {
       data.session is string && data.session.size() >= 2 && data.session.size() <= 80 &&
       data.badge is string && data.badge.size() >= 2 && data.badge.size() <= 60 &&
       data.subjectHighlight is string && data.subjectHighlight.size() <= 80 &&
-      data.photoUrl is string && data.photoUrl.size() <= 500 &&
+      data.photoUrl is string && data.photoUrl.size() <= 300000 &&
       data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000 &&
       data.authorId is string && isValidId(data.authorId) &&
       data.createdAt is timestamp &&
@@ -192,6 +209,7 @@ service cloud.firestore {
           'summary',
           'content',
           'attachmentUrl',
+          'attachments',
           'updatedAt'
         ]) &&
         isTeacher();

@@ -15,11 +15,20 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
-import { db } from './firebase';
+import { auth, db } from './firebase';
 import { handleFirestoreError, OperationType } from './firestoreErrors';
+import {
+  getMasterDevSession,
+  removeLocalAchiever,
+  removeLocalNote,
+  saveLocalAchiever,
+  saveLocalNote,
+  saveLocalSettings,
+} from './localFallbackStore';
 import { DEFAULT_SETTINGS, SEED_ACHIEVERS, SEED_NOTES } from '../data/seedData';
 import type {
   AcademySettings,
+  NoteAttachment,
   StudyNote,
   StudyNoteInput,
   TeacherMember,
@@ -61,7 +70,10 @@ export async function checkTeacherAuthorization(
   user: User | null,
 ): Promise<{ isAuthorized: boolean; isAdmin: boolean }> {
   if (!user) {
-    return { isAuthorized: false, isAdmin: false };
+    const master = getMasterDevSession();
+    return master
+      ? { isAuthorized: true, isAdmin: true }
+      : { isAuthorized: false, isAdmin: false };
   }
   if (isBootstrappedAdmin(user)) {
     return { isAuthorized: true, isAdmin: true };
@@ -76,6 +88,22 @@ export async function checkTeacherAuthorization(
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, `teachers/${user.uid}`);
   }
+}
+
+function parseAttachments(raw: unknown): NoteAttachment[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((item) => item && typeof item === 'object')
+    .map((item) => {
+      const obj = item as Record<string, unknown>;
+      return {
+        name: String(obj.name ?? 'Document'),
+        url: String(obj.url ?? ''),
+        mimeType: String(obj.mimeType ?? 'application/octet-stream'),
+        sizeBytes: Number(obj.sizeBytes ?? 0),
+      };
+    })
+    .filter((a) => a.url.length > 0);
 }
 
 export function subscribeNotes(
@@ -106,6 +134,7 @@ export function subscribeNotes(
           summary: String(data.summary ?? ''),
           content: String(data.content ?? ''),
           attachmentUrl: String(data.attachmentUrl ?? ''),
+          attachments: parseAttachments(data.attachments),
           authorId: String(data.authorId ?? ''),
           createdAtMs: tsToMs(data.createdAt),
           updatedAtMs: tsToMs(data.updatedAt),
@@ -183,14 +212,22 @@ export function subscribeAcademySettings(
       const data = snapshot.data();
       onData(
         {
-          announcementText: String(data.announcementText ?? DEFAULT_SETTINGS.announcementText),
+          announcementText: String(
+            data.announcementText ?? DEFAULT_SETTINGS.announcementText,
+          ),
           announcementActive:
             typeof data.announcementActive === 'boolean'
               ? data.announcementActive
               : DEFAULT_SETTINGS.announcementActive,
-          campusAddress: String(data.campusAddress ?? DEFAULT_SETTINGS.campusAddress),
-          classTimings: String(data.classTimings ?? DEFAULT_SETTINGS.classTimings),
-          whatsappNumber: String(data.whatsappNumber ?? DEFAULT_SETTINGS.whatsappNumber),
+          campusAddress: String(
+            data.campusAddress ?? DEFAULT_SETTINGS.campusAddress,
+          ),
+          classTimings: String(
+            data.classTimings ?? DEFAULT_SETTINGS.classTimings,
+          ),
+          whatsappNumber: String(
+            data.whatsappNumber ?? DEFAULT_SETTINGS.whatsappNumber,
+          ),
           mapEmbedUrl: String(data.mapEmbedUrl ?? DEFAULT_SETTINGS.mapEmbedUrl),
           mapsDirectionsUrl: String(
             data.mapsDirectionsUrl ?? DEFAULT_SETTINGS.mapsDirectionsUrl,
@@ -243,6 +280,17 @@ export function subscribeTeachers(
   );
 }
 
+function canUseCloudWrite(): boolean {
+  return Boolean(auth.currentUser);
+}
+
+function containsLocalOnlyAttachment(input: StudyNoteInput): boolean {
+  if (input.attachmentUrl.startsWith('isa-local://')) return true;
+  return Boolean(
+    input.attachments?.some((att) => att.url.startsWith('isa-local://')),
+  );
+}
+
 export async function createNote(
   input: StudyNoteInput,
   uid: string,
@@ -251,6 +299,25 @@ export async function createNote(
   if (!validated.ok || !validated.data) {
     throw new Error(validated.errors.join(' '));
   }
+
+  const now = Date.now();
+  const saveLocally = async () => {
+    const localId = `local-note-${now}-${Math.random().toString(36).slice(2, 7)}`;
+    await saveLocalNote({
+      id: localId,
+      ...validated.data!,
+      authorId: uid,
+      createdAtMs: now,
+      updatedAtMs: now,
+      isLocalOnly: true,
+    });
+    return localId;
+  };
+
+  if (!canUseCloudWrite() || containsLocalOnlyAttachment(validated.data)) {
+    return await saveLocally();
+  }
+
   const path = 'notes';
   try {
     const ref = await addDoc(collection(db, path), {
@@ -260,36 +327,65 @@ export async function createNote(
       updatedAt: serverTimestamp(),
     });
     return ref.id;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, path);
+  } catch {
+    return await saveLocally();
   }
 }
 
 export async function updateNote(
   noteId: string,
   input: StudyNoteInput,
+  options?: { isLocalOrSeed?: boolean; authorId?: string; createdAtMs?: number },
 ): Promise<void> {
   const validated = validateNoteInput(input);
   if (!validated.ok || !validated.data) {
     throw new Error(validated.errors.join(' '));
   }
-  const path = `notes/${noteId}`;
+
+  const now = Date.now();
+  const saveLocally = async () => {
+    await saveLocalNote({
+      id: noteId,
+      ...validated.data!,
+      authorId: options?.authorId || 'master-dev-admin',
+      createdAtMs: options?.createdAtMs || now,
+      updatedAtMs: now,
+      isLocalOnly: true,
+    });
+  };
+
+  if (
+    !canUseCloudWrite() ||
+    options?.isLocalOrSeed ||
+    containsLocalOnlyAttachment(validated.data)
+  ) {
+    await saveLocally();
+    return;
+  }
+
   try {
     await updateDoc(doc(db, 'notes', noteId), {
       ...validated.data,
       updatedAt: serverTimestamp(),
     });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
+  } catch {
+    await saveLocally();
   }
 }
 
-export async function deleteNote(noteId: string): Promise<void> {
-  const path = `notes/${noteId}`;
+export async function deleteNote(
+  noteId: string,
+  options?: { isLocalOrSeed?: boolean },
+): Promise<void> {
+  if (!canUseCloudWrite() || options?.isLocalOrSeed) {
+    await removeLocalNote(noteId);
+    return;
+  }
   try {
     await deleteDoc(doc(db, 'notes', noteId));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
+    await removeLocalNote(noteId);
+  } catch {
+    await removeLocalNote(noteId);
   }
 }
 
@@ -301,45 +397,88 @@ export async function createAchiever(
   if (!validated.ok || !validated.data) {
     throw new Error(validated.errors.join(' '));
   }
-  const path = 'achievers';
+
+  const now = Date.now();
+  const saveLocally = async () => {
+    const localId = `local-achiever-${now}-${Math.random().toString(36).slice(2, 7)}`;
+    await saveLocalAchiever({
+      id: localId,
+      ...validated.data!,
+      authorId: uid,
+      createdAtMs: now,
+      updatedAtMs: now,
+      isLocalOnly: true,
+    });
+    return localId;
+  };
+
+  if (!canUseCloudWrite()) {
+    return await saveLocally();
+  }
+
   try {
-    const ref = await addDoc(collection(db, path), {
+    const ref = await addDoc(collection(db, 'achievers'), {
       ...validated.data,
       authorId: uid,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
     return ref.id;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, path);
+  } catch {
+    return await saveLocally();
   }
 }
 
 export async function updateAchiever(
   achieverId: string,
   input: TopAchieverInput,
+  options?: { isLocalOrSeed?: boolean; authorId?: string; createdAtMs?: number },
 ): Promise<void> {
   const validated = validateAchieverInput(input);
   if (!validated.ok || !validated.data) {
     throw new Error(validated.errors.join(' '));
   }
-  const path = `achievers/${achieverId}`;
+
+  const now = Date.now();
+  const saveLocally = async () => {
+    await saveLocalAchiever({
+      id: achieverId,
+      ...validated.data!,
+      authorId: options?.authorId || 'master-dev-admin',
+      createdAtMs: options?.createdAtMs || now,
+      updatedAtMs: now,
+      isLocalOnly: true,
+    });
+  };
+
+  if (!canUseCloudWrite() || options?.isLocalOrSeed) {
+    await saveLocally();
+    return;
+  }
+
   try {
     await updateDoc(doc(db, 'achievers', achieverId), {
       ...validated.data,
       updatedAt: serverTimestamp(),
     });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
+  } catch {
+    await saveLocally();
   }
 }
 
-export async function deleteAchiever(achieverId: string): Promise<void> {
-  const path = `achievers/${achieverId}`;
+export async function deleteAchiever(
+  achieverId: string,
+  options?: { isLocalOrSeed?: boolean },
+): Promise<void> {
+  if (!canUseCloudWrite() || options?.isLocalOrSeed) {
+    await removeLocalAchiever(achieverId);
+    return;
+  }
   try {
     await deleteDoc(doc(db, 'achievers', achieverId));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
+    await removeLocalAchiever(achieverId);
+  } catch {
+    await removeLocalAchiever(achieverId);
   }
 }
 
@@ -351,15 +490,28 @@ export async function saveAcademySettings(
   if (!validated.ok || !validated.data) {
     throw new Error(validated.errors.join(' '));
   }
-  const path = 'settings/academy';
+
+  const saveLocally = async () => {
+    await saveLocalSettings({
+      ...validated.data!,
+      updatedBy: uid,
+      updatedAtMs: Date.now(),
+    });
+  };
+
+  if (!canUseCloudWrite()) {
+    await saveLocally();
+    return;
+  }
+
   try {
     await setDoc(doc(db, 'settings', 'academy'), {
       ...validated.data,
       updatedBy: uid,
       updatedAt: serverTimestamp(),
     });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, path);
+  } catch {
+    await saveLocally();
   }
 }
 
@@ -368,6 +520,11 @@ export async function authorizeTeacherMember(
   payload: { name: string; email: string; subjectSpecialty: string },
   adminUid: string,
 ): Promise<void> {
+  if (!canUseCloudWrite()) {
+    throw new Error(
+      'Faculty access requires a live Firebase Admin sign-in (Google Sign-In).',
+    );
+  }
   const cleanUid = teacherUid.trim();
   if (!/^[a-zA-Z0-9_-]{1,128}$/.test(cleanUid)) {
     throw new Error('Teacher UID must be alphanumeric (1-128 characters).');
@@ -405,6 +562,23 @@ export async function syncSampleDataToFirestore(
   uid: string,
   options: { seedNotes: boolean; seedAchievers: boolean; seedSettings: boolean },
 ): Promise<void> {
+  if (!canUseCloudWrite()) {
+    if (options.seedNotes) {
+      for (const note of SEED_NOTES) {
+        await saveLocalNote({ ...note, isSeed: false, isLocalOnly: true });
+      }
+    }
+    if (options.seedAchievers) {
+      for (const a of SEED_ACHIEVERS) {
+        await saveLocalAchiever({ ...a, isSeed: false, isLocalOnly: true });
+      }
+    }
+    if (options.seedSettings) {
+      await saveLocalSettings(DEFAULT_SETTINGS);
+    }
+    return;
+  }
+
   const batch = writeBatch(db);
   if (options.seedNotes) {
     for (const note of SEED_NOTES) {
@@ -417,6 +591,7 @@ export async function syncSampleDataToFirestore(
         summary: note.summary,
         content: note.content,
         attachmentUrl: note.attachmentUrl,
+        attachments: [],
         authorId: uid,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),

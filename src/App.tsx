@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { onAuthStateChanged, type User } from 'firebase/auth';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import { AnnouncementBar } from './components/AnnouncementBar';
 import { CampusMapSection } from './components/CampusMapSection';
 import { Footer } from './components/Footer';
@@ -20,11 +20,20 @@ import {
 } from './lib/academyService';
 import { auth } from './lib/firebase';
 import {
+  getMasterDevSession,
+  loadLocalState,
+  setMasterDevSession,
+  subscribeLocalStore,
+  type LocalAcademyState,
+  type MasterDevSession,
+} from './lib/localFallbackStore';
+import {
   SUBJECTS,
   type AcademySettings,
   type Grade,
   type StudyNote,
   type Subject,
+  type TeacherSessionUser,
   type ThemeMode,
   type TopAchiever,
 } from './types/academy';
@@ -35,6 +44,14 @@ import {
 } from './utils/notesLogic';
 
 const THEME_STORAGE_KEY = 'iqbal_academy_theme_v1';
+
+const EMPTY_OVERLAY: LocalAcademyState = {
+  notes: [],
+  deletedNoteIds: [],
+  achievers: [],
+  deletedAchieverIds: [],
+  settings: null,
+};
 
 export default function App() {
   // Theme state synced to html.dark
@@ -70,8 +87,28 @@ export default function App() {
   const [cloudAchievers, setCloudAchievers] = useState<TopAchiever[]>([]);
   const [achieversFromCloud, setAchieversFromCloud] = useState(false);
 
-  const [settings, setSettings] = useState<AcademySettings>(DEFAULT_SETTINGS);
+  const [cloudSettings, setCloudSettings] =
+    useState<AcademySettings>(DEFAULT_SETTINGS);
   const [settingsFromCloud, setSettingsFromCloud] = useState(false);
+
+  // Local fallback overlay (for Master Dev session & offline/large-file persistence)
+  const [localOverlay, setLocalOverlay] =
+    useState<LocalAcademyState>(EMPTY_OVERLAY);
+  const [masterSession, setMasterSessionState] =
+    useState<MasterDevSession | null>(() => getMasterDevSession());
+
+  const refreshLocalState = useCallback(async () => {
+    setMasterSessionState(getMasterDevSession());
+    const loaded = await loadLocalState();
+    setLocalOverlay(loaded);
+  }, []);
+
+  useEffect(() => {
+    void refreshLocalState();
+    return subscribeLocalStore(() => {
+      void refreshLocalState();
+    });
+  }, [refreshLocalState]);
 
   // Filter & UI state
   const [announcementDismissed, setAnnouncementDismissed] = useState(false);
@@ -112,7 +149,7 @@ export default function App() {
 
     const unsubSettings = subscribeAcademySettings(
       (nextSettings, fromCloud) => {
-        setSettings(nextSettings);
+        setCloudSettings(nextSettings);
         setSettingsFromCloud(fromCloud);
       },
       () => {},
@@ -150,10 +187,19 @@ export default function App() {
     return unsubAuth;
   }, []);
 
+  // Merge cloud/seed data with local fallback overlay
   const displayedNotes = useMemo(() => {
     const base = notesFromCloud ? cloudNotes : SEED_NOTES;
-    return sortNotesByNewest(base);
-  }, [notesFromCloud, cloudNotes]);
+    const deletedSet = new Set(localOverlay.deletedNoteIds);
+    const mergedMap = new Map<string, StudyNote>();
+    for (const n of base) {
+      if (!deletedSet.has(n.id)) mergedMap.set(n.id, n);
+    }
+    for (const ln of localOverlay.notes) {
+      if (!deletedSet.has(ln.id)) mergedMap.set(ln.id, ln);
+    }
+    return sortNotesByNewest(Array.from(mergedMap.values()));
+  }, [notesFromCloud, cloudNotes, localOverlay]);
 
   const filteredNotes = useMemo(
     () =>
@@ -165,9 +211,24 @@ export default function App() {
     [displayedNotes, searchQuery, selectedSubject, selectedGrade],
   );
 
-  const displayedAchievers = useMemo(
-    () => (achieversFromCloud ? cloudAchievers : SEED_ACHIEVERS),
-    [achieversFromCloud, cloudAchievers],
+  const displayedAchievers = useMemo(() => {
+    const base = achieversFromCloud ? cloudAchievers : SEED_ACHIEVERS;
+    const deletedSet = new Set(localOverlay.deletedAchieverIds);
+    const mergedMap = new Map<string, TopAchiever>();
+    for (const a of base) {
+      if (!deletedSet.has(a.id)) mergedMap.set(a.id, a);
+    }
+    for (const la of localOverlay.achievers) {
+      if (!deletedSet.has(la.id)) mergedMap.set(la.id, la);
+    }
+    return Array.from(mergedMap.values()).sort(
+      (a, b) => a.sortOrder - b.sortOrder,
+    );
+  }, [achieversFromCloud, cloudAchievers, localOverlay]);
+
+  const settings = useMemo(
+    () => localOverlay.settings ?? cloudSettings,
+    [localOverlay.settings, cloudSettings],
   );
 
   const activeNote = useMemo(
@@ -179,6 +240,38 @@ export default function App() {
     if (displayedNotes.length === 0) return Date.now();
     return Math.max(...displayedNotes.map((n) => n.updatedAtMs || n.createdAtMs));
   }, [displayedNotes]);
+
+  const effectiveTeacherUser: TeacherSessionUser | null = useMemo(() => {
+    if (user && isAuthorizedTeacher) {
+      return {
+        uid: user.uid,
+        email: user.email,
+        displayName: user.displayName,
+        isMasterDev: false,
+      };
+    }
+    if (masterSession) {
+      return {
+        uid: masterSession.uid,
+        email: masterSession.email,
+        displayName: masterSession.displayName,
+        isMasterDev: true,
+      };
+    }
+    return null;
+  }, [user, isAuthorizedTeacher, masterSession]);
+
+  const effectiveIsAdmin = Boolean(
+    (user && isAuthorizedTeacher && isAdmin) || masterSession?.isAdmin,
+  );
+
+  const handleSignOut = async () => {
+    setMasterDevSession(null);
+    setMasterSessionState(null);
+    if (auth.currentUser) {
+      await signOut(auth);
+    }
+  };
 
   const handleOpenNote = (note: StudyNote) => {
     setActiveNoteId(note.id);
@@ -216,7 +309,7 @@ export default function App() {
           setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))
         }
         onOpenTeacherPortal={() => setPortalOpen(true)}
-        isTeacherSignedIn={Boolean(user && isAuthorizedTeacher)}
+        isTeacherSignedIn={Boolean(effectiveTeacherUser)}
       />
 
       <main className="flex-1">
@@ -259,17 +352,18 @@ export default function App() {
         onClose={handleCloseNote}
       />
 
-      {portalOpen && user && isAuthorizedTeacher ? (
+      {portalOpen && effectiveTeacherUser ? (
         <TeacherDashboard
           open={portalOpen}
-          user={user}
-          isAdmin={isAdmin}
+          user={effectiveTeacherUser}
+          isAdmin={effectiveIsAdmin}
           notes={displayedNotes}
           notesFromCloud={notesFromCloud}
           achievers={displayedAchievers}
           achieversFromCloud={achieversFromCloud}
           settings={settings}
           settingsFromCloud={settingsFromCloud}
+          onSignOut={handleSignOut}
           onClose={() => setPortalOpen(false)}
         />
       ) : (
@@ -277,7 +371,9 @@ export default function App() {
           open={portalOpen}
           user={user}
           authChecking={authChecking}
-          isAuthorized={isAuthorizedTeacher}
+          isAuthorized={Boolean(effectiveTeacherUser)}
+          onMasterLogin={() => setMasterSessionState(getMasterDevSession())}
+          onSignOut={handleSignOut}
           onClose={() => setPortalOpen(false)}
         />
       )}

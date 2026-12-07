@@ -1,21 +1,25 @@
-import { useEffect, useState } from 'react';
-import { signOut, type User } from 'firebase/auth';
+import { useEffect, useRef, useState } from 'react';
 import {
   Award,
   BookOpen,
+  Camera,
   CheckCircle2,
   CloudUpload,
   Edit3,
   Eye,
+  FileText,
+  Image as ImageIcon,
+  Link2,
   LogOut,
+  Paperclip,
   Plus,
   Save,
   Settings,
   Trash2,
+  UploadCloud,
   Users,
   X,
 } from 'lucide-react';
-import { auth } from '../lib/firebase';
 import {
   authorizeTeacherMember,
   createAchiever,
@@ -30,14 +34,24 @@ import {
   updateNote,
 } from '../lib/academyService';
 import {
+  formatBytes,
+  isImageMimeOrName,
+  isPdfMimeOrName,
+  isWordMimeOrName,
+  uploadAchieverPhoto,
+  uploadStudyFile,
+} from '../lib/storageService';
+import {
   GRADES,
   SUBJECTS,
   type AcademySettings,
   type Grade,
+  type NoteAttachment,
   type StudyNote,
   type StudyNoteInput,
   type Subject,
   type TeacherMember,
+  type TeacherSessionUser,
   type TopAchiever,
   type TopAchieverInput,
 } from '../types/academy';
@@ -48,7 +62,7 @@ import { MarkdownViewer } from './MarkdownViewer';
 
 interface TeacherDashboardProps {
   open: boolean;
-  user: User;
+  user: TeacherSessionUser;
   isAdmin: boolean;
   notes: StudyNote[];
   notesFromCloud: boolean;
@@ -56,6 +70,7 @@ interface TeacherDashboardProps {
   achieversFromCloud: boolean;
   settings: AcademySettings;
   settingsFromCloud: boolean;
+  onSignOut: () => Promise<void> | void;
   onClose: () => void;
 }
 
@@ -69,6 +84,7 @@ const EMPTY_NOTE_FORM: StudyNoteInput = {
   summary: '',
   content: '',
   attachmentUrl: '',
+  attachments: [],
 };
 
 const EMPTY_ACHIEVER_FORM: TopAchieverInput = {
@@ -93,6 +109,7 @@ export function TeacherDashboard({
   achieversFromCloud,
   settings,
   settingsFromCloud,
+  onSignOut,
   onClose,
 }: TeacherDashboardProps) {
   const [activeTab, setActiveTab] = useState<DashboardTab>('notes');
@@ -102,7 +119,12 @@ export function TeacherDashboard({
   } | null>(null);
 
   // Notes editor state
-  const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
+  const [editingNoteTarget, setEditingNoteTarget] = useState<{
+    id: string;
+    isLocalOrSeed: boolean;
+    authorId: string;
+    createdAtMs: number;
+  } | null>(null);
   const [noteForm, setNoteForm] = useState<StudyNoteInput>(() => {
     try {
       const saved = localStorage.getItem(DRAFT_STORAGE_KEY);
@@ -111,6 +133,7 @@ export function TeacherDashboard({
         return {
           ...EMPTY_NOTE_FORM,
           ...parsed,
+          attachments: Array.isArray(parsed.attachments) ? parsed.attachments : [],
           teacherName: parsed.teacherName || user.displayName || '',
         };
       }
@@ -125,12 +148,29 @@ export function TeacherDashboard({
   const [showMarkdownPreview, setShowMarkdownPreview] = useState(false);
   const [noteBusy, setNoteBusy] = useState(false);
   const [draftSavedAt, setDraftSavedAt] = useState<string>('');
+  const [noteDragActive, setNoteDragActive] = useState(false);
+  const [noteUploadProgress, setNoteUploadProgress] = useState<{
+    fileName: string;
+    percent: number;
+  } | null>(null);
+  const noteFileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Achievers manager state
-  const [editingAchieverId, setEditingAchieverId] = useState<string | null>(null);
+  const [editingAchieverTarget, setEditingAchieverTarget] = useState<{
+    id: string;
+    isLocalOrSeed: boolean;
+    authorId: string;
+    createdAtMs: number;
+  } | null>(null);
   const [achieverForm, setAchieverForm] =
     useState<TopAchieverInput>(EMPTY_ACHIEVER_FORM);
   const [achieverBusy, setAchieverBusy] = useState(false);
+  const [achieverPhotoProgress, setAchieverPhotoProgress] = useState<
+    number | null
+  >(null);
+  const [achieverDragActive, setAchieverDragActive] = useState(false);
+  const [showAchieverUrlToggle, setShowAchieverUrlToggle] = useState(false);
+  const achieverFileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Academy settings state
   const [settingsForm, setSettingsForm] = useState<AcademySettings>(settings);
@@ -149,21 +189,32 @@ export function TeacherDashboard({
     kind: 'note' | 'achiever' | 'teacher';
     id: string;
     label: string;
+    isLocalOrSeed?: boolean;
   } | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [seedBusy, setSeedBusy] = useState(false);
 
-  // Sync settings form when cloud settings arrive
   useEffect(() => {
     setSettingsForm(settings);
   }, [settings]);
 
-  // Auto-save note draft to localStorage while composing a new note
   useEffect(() => {
-    if (editingNoteId) return;
+    if (editingNoteTarget) return;
     try {
-      localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(noteForm));
-      if (noteForm.title || noteForm.summary || noteForm.content) {
+      // Skip storing huge inline data URLs inside localStorage draft to avoid quota errors
+      const safeAttachments = (noteForm.attachments ?? []).filter(
+        (att) => !att.url.startsWith('data:') || att.url.length < 40000,
+      );
+      localStorage.setItem(
+        DRAFT_STORAGE_KEY,
+        JSON.stringify({ ...noteForm, attachments: safeAttachments }),
+      );
+      if (
+        noteForm.title ||
+        noteForm.summary ||
+        noteForm.content ||
+        (noteForm.attachments?.length ?? 0) > 0
+      ) {
         setDraftSavedAt(
           new Date().toLocaleTimeString([], {
             hour: '2-digit',
@@ -174,19 +225,18 @@ export function TeacherDashboard({
     } catch {
       // Ignore storage errors
     }
-  }, [noteForm, editingNoteId]);
+  }, [noteForm, editingNoteTarget]);
 
-  // Subscribe to authorized teachers list for Admins
   useEffect(() => {
-    if (!open || !isAdmin) return;
+    if (!open || !isAdmin || user.isMasterDev) return;
     const unsub = subscribeTeachers(
       (list) => setTeachers(list),
-      (err) => {
-        setStatusBanner({ type: 'error', text: err.message });
+      () => {
+        // Ignore non-critical listener errors in preview mode
       },
     );
     return unsub;
-  }, [open, isAdmin]);
+  }, [open, isAdmin, user.isMasterDev]);
 
   if (!open) return null;
 
@@ -198,15 +248,93 @@ export function TeacherDashboard({
     setStatusBanner({ type: 'error', text: raw });
   };
 
+  const handleNoteFilesSelected = async (fileList: FileList | File[]) => {
+    const files = Array.from(fileList);
+    if (files.length === 0) return;
+
+    setStatusBanner(null);
+    const uploaded: NoteAttachment[] = [];
+
+    try {
+      for (const file of files) {
+        setNoteUploadProgress({ fileName: file.name, percent: 5 });
+        const result = await uploadStudyFile(file, (pct) => {
+          setNoteUploadProgress({ fileName: file.name, percent: pct });
+        });
+        uploaded.push(result);
+      }
+
+      setNoteForm((prev) => {
+        const merged = [...(prev.attachments ?? []), ...uploaded].slice(0, 10);
+        return {
+          ...prev,
+          attachments: merged,
+          attachmentUrl: prev.attachmentUrl || merged[0]?.url || '',
+        };
+      });
+      showSuccess(
+        `Uploaded ${uploaded.length} study ${uploaded.length === 1 ? 'file' : 'files'}. Click "Publish Note" when ready.`,
+      );
+    } catch (err) {
+      showError(err);
+    } finally {
+      setNoteUploadProgress(null);
+      if (noteFileInputRef.current) {
+        noteFileInputRef.current.value = '';
+      }
+    }
+  };
+
+  const handleRemoveAttachment = (idx: number) => {
+    setNoteForm((prev) => {
+      const current = prev.attachments ?? [];
+      const removed = current[idx];
+      const nextList = current.filter((_, i) => i !== idx);
+      const nextAttachmentUrl =
+        prev.attachmentUrl === removed?.url
+          ? nextList[0]?.url ?? ''
+          : prev.attachmentUrl;
+      return {
+        ...prev,
+        attachments: nextList,
+        attachmentUrl: nextAttachmentUrl,
+      };
+    });
+  };
+
+  const handleAchieverPhotoSelected = async (file: File | undefined) => {
+    if (!file) return;
+    setStatusBanner(null);
+    setAchieverPhotoProgress(10);
+    try {
+      const url = await uploadAchieverPhoto(file, (pct) => {
+        setAchieverPhotoProgress(pct);
+      });
+      setAchieverForm((prev) => ({ ...prev, photoUrl: url }));
+      showSuccess('Student photo resized and ready to save.');
+    } catch (err) {
+      showError(err);
+    } finally {
+      setAchieverPhotoProgress(null);
+      if (achieverFileInputRef.current) {
+        achieverFileInputRef.current.value = '';
+      }
+    }
+  };
+
   const handleSaveNote = async (e: React.FormEvent) => {
     e.preventDefault();
     setStatusBanner(null);
     setNoteBusy(true);
     try {
-      if (editingNoteId) {
-        await updateNote(editingNoteId, noteForm);
+      if (editingNoteTarget) {
+        await updateNote(editingNoteTarget.id, noteForm, {
+          isLocalOrSeed: editingNoteTarget.isLocalOrSeed,
+          authorId: editingNoteTarget.authorId,
+          createdAtMs: editingNoteTarget.createdAtMs,
+        });
         showSuccess('Study note updated and published live.');
-        setEditingNoteId(null);
+        setEditingNoteTarget(null);
       } else {
         await createNote(noteForm, user.uid);
         showSuccess('New study note published to the student library.');
@@ -225,12 +353,12 @@ export function TeacherDashboard({
   };
 
   const handleStartEditNote = (note: StudyNote) => {
-    if (note.isSeed) {
-      // Allow editing a seed note as a brand-new cloud note if not synced yet
-      setEditingNoteId(null);
-    } else {
-      setEditingNoteId(note.id);
-    }
+    setEditingNoteTarget({
+      id: note.id,
+      isLocalOrSeed: Boolean(note.isSeed || note.isLocalOnly),
+      authorId: note.authorId,
+      createdAtMs: note.createdAtMs,
+    });
     setNoteForm({
       title: note.title,
       subject: note.subject,
@@ -239,12 +367,13 @@ export function TeacherDashboard({
       summary: note.summary,
       content: note.content,
       attachmentUrl: note.attachmentUrl,
+      attachments: note.attachments ?? [],
     });
     setActiveTab('notes');
   };
 
   const handleCancelEditNote = () => {
-    setEditingNoteId(null);
+    setEditingNoteTarget(null);
     setNoteForm({
       ...EMPTY_NOTE_FORM,
       teacherName: user.displayName || '',
@@ -256,10 +385,14 @@ export function TeacherDashboard({
     setStatusBanner(null);
     setAchieverBusy(true);
     try {
-      if (editingAchieverId) {
-        await updateAchiever(editingAchieverId, achieverForm);
+      if (editingAchieverTarget) {
+        await updateAchiever(editingAchieverTarget.id, achieverForm, {
+          isLocalOrSeed: editingAchieverTarget.isLocalOrSeed,
+          authorId: editingAchieverTarget.authorId,
+          createdAtMs: editingAchieverTarget.createdAtMs,
+        });
         showSuccess('Top achiever card updated.');
-        setEditingAchieverId(null);
+        setEditingAchieverTarget(null);
       } else {
         await createAchiever(achieverForm, user.uid);
         showSuccess('Top achiever added to spotlight.');
@@ -318,15 +451,19 @@ export function TeacherDashboard({
     setStatusBanner(null);
     try {
       if (confirmTarget.kind === 'note') {
-        await deleteNote(confirmTarget.id);
-        if (editingNoteId === confirmTarget.id) {
+        await deleteNote(confirmTarget.id, {
+          isLocalOrSeed: confirmTarget.isLocalOrSeed,
+        });
+        if (editingNoteTarget?.id === confirmTarget.id) {
           handleCancelEditNote();
         }
         showSuccess(`Deleted "${confirmTarget.label}".`);
       } else if (confirmTarget.kind === 'achiever') {
-        await deleteAchiever(confirmTarget.id);
-        if (editingAchieverId === confirmTarget.id) {
-          setEditingAchieverId(null);
+        await deleteAchiever(confirmTarget.id, {
+          isLocalOrSeed: confirmTarget.isLocalOrSeed,
+        });
+        if (editingAchieverTarget?.id === confirmTarget.id) {
+          setEditingAchieverTarget(null);
           setAchieverForm(EMPTY_ACHIEVER_FORM);
         }
         showSuccess(`Removed "${confirmTarget.label}".`);
@@ -351,7 +488,9 @@ export function TeacherDashboard({
         seedAchievers: !achieversFromCloud,
         seedSettings: !settingsFromCloud,
       });
-      showSuccess('Starter sample notes, achievers, and campus settings synced to Firestore.');
+      showSuccess(
+        'Starter sample notes, achievers, and campus settings synced successfully.',
+      );
     } catch (err) {
       showError(err);
     } finally {
@@ -360,7 +499,10 @@ export function TeacherDashboard({
   };
 
   const needsInitialSync =
-    !notesFromCloud || !achieversFromCloud || !settingsFromCloud;
+    !user.isMasterDev &&
+    (!notesFromCloud || !achieversFromCloud || !settingsFromCloud);
+
+  const attachedFiles = noteForm.attachments ?? [];
 
   return (
     <div
@@ -373,12 +515,19 @@ export function TeacherDashboard({
         {/* Dashboard Header */}
         <header className="px-4 sm:px-6 py-4 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2
-              id="teacher-dashboard-title"
-              className="font-display text-lg sm:text-xl font-bold text-slate-900 dark:text-white"
-            >
-              Teacher Management Portal
-            </h2>
+            <div className="flex items-center gap-2">
+              <h2
+                id="teacher-dashboard-title"
+                className="font-display text-lg sm:text-xl font-bold text-slate-900 dark:text-white"
+              >
+                Teacher Management Portal
+              </h2>
+              {user.isMasterDev && (
+                <span className="px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/70 border border-amber-300 dark:border-amber-700 text-[11px] font-bold text-amber-800 dark:text-amber-300">
+                  Master Admin
+                </span>
+              )}
+            </div>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               Signed in as {user.displayName || user.email}
             </p>
@@ -398,7 +547,7 @@ export function TeacherDashboard({
             )}
             <button
               type="button"
-              onClick={() => signOut(auth)}
+              onClick={onSignOut}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
@@ -428,7 +577,7 @@ export function TeacherDashboard({
             onClick={() => setActiveTab('notes')}
             className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
               activeTab === 'notes'
-                ? 'bg-indigo-600 text-white'
+                ? 'bg-[#081B4B] text-amber-300'
                 : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
             }`}
           >
@@ -443,7 +592,7 @@ export function TeacherDashboard({
             onClick={() => setActiveTab('achievers')}
             className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
               activeTab === 'achievers'
-                ? 'bg-indigo-600 text-white'
+                ? 'bg-[#081B4B] text-amber-300'
                 : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
             }`}
           >
@@ -458,7 +607,7 @@ export function TeacherDashboard({
             onClick={() => setActiveTab('settings')}
             className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
               activeTab === 'settings'
-                ? 'bg-indigo-600 text-white'
+                ? 'bg-[#081B4B] text-amber-300'
                 : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
             }`}
           >
@@ -474,7 +623,7 @@ export function TeacherDashboard({
               onClick={() => setActiveTab('faculty')}
               className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 activeTab === 'faculty'
-                  ? 'bg-indigo-600 text-white'
+                  ? 'bg-[#081B4B] text-amber-300'
                   : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
               }`}
             >
@@ -516,14 +665,14 @@ export function TeacherDashboard({
               {/* Left: Publish / Edit Note Form */}
               <form
                 onSubmit={handleSaveNote}
-                className="lg:col-span-7 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 space-y-4"
+                className="lg:col-span-7 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 space-y-5"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
                   <div>
                     <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
-                      {editingNoteId ? 'Edit Study Note' : 'Publish New Study Note'}
+                      {editingNoteTarget ? 'Edit Study Note' : 'Publish New Study Note'}
                     </h3>
-                    {!editingNoteId && draftSavedAt && (
+                    {!editingNoteTarget && draftSavedAt && (
                       <p className="text-xs text-emerald-600 dark:text-emerald-400 mt-0.5">
                         Draft auto-saved locally at {draftSavedAt}
                       </p>
@@ -535,14 +684,14 @@ export function TeacherDashboard({
                       onClick={() => setShowMarkdownPreview((prev) => !prev)}
                       className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer ${
                         showMarkdownPreview
-                          ? 'bg-indigo-600 border-indigo-600 text-white'
+                          ? 'bg-[#081B4B] border-[#081B4B] text-amber-300'
                           : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
                       }`}
                     >
                       <Eye className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>{showMarkdownPreview ? 'Edit Markdown' : 'Live Preview'}</span>
                     </button>
-                    {editingNoteId && (
+                    {editingNoteTarget && (
                       <button
                         type="button"
                         onClick={handleCancelEditNote}
@@ -554,13 +703,130 @@ export function TeacherDashboard({
                   </div>
                 </div>
 
+                {/* Primary Zero-Typing Drag & Drop File Upload Zone */}
+                <div
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setNoteDragActive(true);
+                  }}
+                  onDragLeave={() => setNoteDragActive(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setNoteDragActive(false);
+                    if (e.dataTransfer.files?.length) {
+                      void handleNoteFilesSelected(e.dataTransfer.files);
+                    }
+                  }}
+                  className={`rounded-2xl border-2 border-dashed p-5 text-center transition-colors ${
+                    noteDragActive
+                      ? 'border-[#0B4F9F] bg-indigo-50/80 dark:bg-indigo-950/40'
+                      : 'border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950/60 hover:border-[#0B4F9F]'
+                  }`}
+                >
+                  <input
+                    ref={noteFileInputRef}
+                    id="note-file-upload"
+                    type="file"
+                    multiple
+                    accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.txt"
+                    onChange={(e) => {
+                      if (e.target.files?.length) {
+                        void handleNoteFilesSelected(e.target.files);
+                      }
+                    }}
+                    className="sr-only"
+                  />
+                  <div className="w-11 h-11 rounded-xl bg-[#081B4B] text-amber-400 mx-auto mb-3 flex items-center justify-center shadow-sm">
+                    <UploadCloud className="w-5 h-5" aria-hidden="true" />
+                  </div>
+                  <p className="font-display text-sm font-bold text-slate-900 dark:text-white">
+                    Drag &amp; Drop Study Files Here (Zero Typing Required)
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 mb-3">
+                    Upload PDFs, handwritten note photos (JPG/PNG/WEBP), Word docs (.doc/.docx), or .txt files — single or multiple pages
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => noteFileInputRef.current?.click()}
+                    disabled={Boolean(noteUploadProgress)}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#081B4B] hover:bg-[#0D2563] text-amber-300 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    <Paperclip className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Browse Files from Device</span>
+                  </button>
+
+                  {noteUploadProgress && (
+                    <div className="mt-4 max-w-sm mx-auto text-left">
+                      <div className="flex items-center justify-between text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
+                        <span className="truncate">{noteUploadProgress.fileName}</span>
+                        <span className="tabular-nums">{noteUploadProgress.percent}%</span>
+                      </div>
+                      <div className="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                        <div
+                          className="h-full bg-gradient-to-r from-[#0B4F9F] to-amber-500 transition-all duration-150"
+                          style={{ width: `${noteUploadProgress.percent}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {attachedFiles.length > 0 && (
+                    <div className="mt-4 space-y-2 text-left">
+                      {attachedFiles.map((att, idx) => {
+                        const isImg = isImageMimeOrName(att.mimeType, att.name);
+                        const isPdf = isPdfMimeOrName(att.mimeType, att.name);
+                        const isWord = isWordMimeOrName(att.mimeType, att.name);
+                        return (
+                          <div
+                            key={`${att.name}-${idx}`}
+                            className="flex items-center justify-between gap-3 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <span className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-[#0B4F9F] dark:text-amber-400 inline-flex items-center justify-center shrink-0">
+                                {isImg ? (
+                                  <ImageIcon className="w-4 h-4" aria-hidden="true" />
+                                ) : (
+                                  <FileText className="w-4 h-4" aria-hidden="true" />
+                                )}
+                              </span>
+                              <div className="min-w-0">
+                                <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                                  {att.name}
+                                </p>
+                                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                                  {isPdf
+                                    ? 'PDF Document'
+                                    : isImg
+                                      ? 'Image / Handwritten Page'
+                                      : isWord
+                                        ? 'Word Document'
+                                        : 'Text / Study File'}{' '}
+                                  · {formatBytes(att.sizeBytes)}
+                                </p>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveAttachment(idx)}
+                              aria-label={`Remove ${att.name}`}
+                              className="w-7 h-7 inline-flex items-center justify-center rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer shrink-0"
+                            >
+                              <X className="w-3.5 h-3.5" aria-hidden="true" />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="sm:col-span-2">
                     <label
                       htmlFor="note-title"
                       className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
                     >
-                      Note Title
+                      Note Title *
                     </label>
                     <input
                       id="note-title"
@@ -571,8 +837,8 @@ export function TeacherDashboard({
                       onChange={(e) =>
                         setNoteForm((p) => ({ ...p, title: e.target.value }))
                       }
-                      placeholder="e.g., Kinematics Equations & Free Fall"
-                      className="w-full h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      placeholder="e.g., Chapter 2 Kinematics Handwritten Notes"
+                      className="w-full h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0B4F9F]"
                     />
                   </div>
 
@@ -581,7 +847,7 @@ export function TeacherDashboard({
                       htmlFor="note-subject"
                       className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
                     >
-                      Subject
+                      Subject *
                     </label>
                     <select
                       id="note-subject"
@@ -592,7 +858,7 @@ export function TeacherDashboard({
                           subject: e.target.value as Subject,
                         }))
                       }
-                      className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0B4F9F]"
                     >
                       {SUBJECTS.map((s) => (
                         <option key={s} value={s}>
@@ -607,7 +873,7 @@ export function TeacherDashboard({
                       htmlFor="note-grade"
                       className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
                     >
-                      Class / Grade
+                      Class / Grade *
                     </label>
                     <select
                       id="note-grade"
@@ -618,7 +884,7 @@ export function TeacherDashboard({
                           grade: e.target.value as Grade,
                         }))
                       }
-                      className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0B4F9F]"
                     >
                       {GRADES.map((g) => (
                         <option key={g} value={g}>
@@ -633,19 +899,18 @@ export function TeacherDashboard({
                       htmlFor="note-teacher"
                       className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
                     >
-                      Teacher Name
+                      Teacher Name (Optional)
                     </label>
                     <input
                       id="note-teacher"
                       type="text"
-                      required
                       maxLength={100}
                       value={noteForm.teacherName}
                       onChange={(e) =>
                         setNoteForm((p) => ({ ...p, teacherName: e.target.value }))
                       }
                       placeholder="e.g., Prof. Tariq Mahmood"
-                      className="w-full h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      className="w-full h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0B4F9F]"
                     />
                   </div>
 
@@ -654,18 +919,22 @@ export function TeacherDashboard({
                       htmlFor="note-attachment"
                       className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
                     >
-                      Google Drive / PDF URL (Optional)
+                      External PDF / Drive Link (Optional)
                     </label>
                     <input
                       id="note-attachment"
-                      type="url"
-                      maxLength={500}
-                      value={noteForm.attachmentUrl}
+                      type="text"
+                      value={
+                        noteForm.attachmentUrl.startsWith('data:') ||
+                        noteForm.attachmentUrl.startsWith('isa-local://')
+                          ? ''
+                          : noteForm.attachmentUrl
+                      }
                       onChange={(e) =>
                         setNoteForm((p) => ({ ...p, attachmentUrl: e.target.value }))
                       }
                       placeholder="https://drive.google.com/..."
-                      className="w-full h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      className="w-full h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0B4F9F]"
                     />
                   </div>
 
@@ -674,19 +943,18 @@ export function TeacherDashboard({
                       htmlFor="note-summary"
                       className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
                     >
-                      Short Summary
+                      Short Summary (Optional)
                     </label>
                     <textarea
                       id="note-summary"
-                      required
                       rows={2}
                       maxLength={400}
                       value={noteForm.summary}
                       onChange={(e) =>
                         setNoteForm((p) => ({ ...p, summary: e.target.value }))
                       }
-                      placeholder="Concise 1–2 sentence overview for students..."
-                      className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      placeholder="Optional 1–2 sentence overview for students..."
+                      className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0B4F9F]"
                     />
                   </div>
 
@@ -695,30 +963,29 @@ export function TeacherDashboard({
                       htmlFor="note-content"
                       className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
                     >
-                      Study Note Content (Markdown &amp; LaTeX Math `$E=mc^2$`)
+                      Typed Study Notes / Markdown &amp; LaTeX (Optional if files uploaded)
                     </label>
                     {showMarkdownPreview ? (
-                      <div className="min-h-[240px] max-h-[360px] overflow-y-auto p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950">
+                      <div className="min-h-[160px] max-h-[300px] overflow-y-auto p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950">
                         {noteForm.content.trim() ? (
                           <MarkdownViewer content={noteForm.content} />
                         ) : (
                           <p className="text-sm text-slate-400">
-                            Start typing content to preview formatted formulas and headings.
+                            No Markdown typed — uploaded files will display directly in the Full-Screen Student Viewer.
                           </p>
                         )}
                       </div>
                     ) : (
                       <textarea
                         id="note-content"
-                        required
-                        rows={10}
+                        rows={5}
                         maxLength={40000}
                         value={noteForm.content}
                         onChange={(e) =>
                           setNoteForm((p) => ({ ...p, content: e.target.value }))
                         }
-                        placeholder="# Topic Heading&#10;Write structured concepts, tables, and formulas like $$F = ma$$..."
-                        className="w-full p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        placeholder="Optional: type Markdown notes or formulas like $$F = ma$$..."
+                        className="w-full p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0B4F9F]"
                       />
                     )}
                   </div>
@@ -727,14 +994,14 @@ export function TeacherDashboard({
                 <div className="flex items-center justify-end gap-3 pt-2">
                   <button
                     type="submit"
-                    disabled={noteBusy}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                    disabled={noteBusy || Boolean(noteUploadProgress)}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#081B4B] to-[#0B4F9F] hover:brightness-110 text-white text-sm font-semibold transition-all cursor-pointer disabled:opacity-50 shadow-md"
                   >
-                    <Save className="w-4 h-4" aria-hidden="true" />
+                    <Save className="w-4 h-4 text-amber-300" aria-hidden="true" />
                     <span>
                       {noteBusy
                         ? 'Saving...'
-                        : editingNoteId
+                        : editingNoteTarget
                           ? 'Update Note'
                           : 'Publish Note'}
                     </span>
@@ -750,47 +1017,55 @@ export function TeacherDashboard({
                   </h3>
                   {!notesFromCloud && (
                     <span className="text-xs font-medium text-amber-600 dark:text-amber-400">
-                      Local Starter Preview
+                      Synced Library
                     </span>
                   )}
                 </div>
 
-                <div className="space-y-3 overflow-y-auto max-h-[600px] pr-1">
-                  {notes.map((n) => (
-                    <div
-                      key={n.id}
-                      className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60"
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2 mb-1">
-                            <span
-                              className={`px-2 py-0.5 rounded border text-[11px] font-semibold ${SUBJECT_STYLES[n.subject].badgeClass}`}
-                            >
-                              {n.subject}
-                            </span>
-                            <span className="text-xs text-slate-500 dark:text-slate-400">
-                              {n.grade}
-                            </span>
+                <div className="space-y-3 overflow-y-auto max-h-[680px] pr-1">
+                  {notes.map((n) => {
+                    const fileCount =
+                      n.attachments?.length || (n.attachmentUrl ? 1 : 0);
+                    return (
+                      <div
+                        key={n.id}
+                        className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60"
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2 mb-1">
+                              <span
+                                className={`px-2 py-0.5 rounded border text-[11px] font-semibold ${SUBJECT_STYLES[n.subject].badgeClass}`}
+                              >
+                                {n.subject}
+                              </span>
+                              <span className="text-xs text-slate-500 dark:text-slate-400">
+                                {n.grade}
+                              </span>
+                              {fileCount > 0 && (
+                                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
+                                  <Paperclip className="w-3 h-3" aria-hidden="true" />
+                                  {fileCount} {fileCount === 1 ? 'File' : 'Files'}
+                                </span>
+                              )}
+                            </div>
+                            <h4 className="font-display text-sm font-bold text-slate-900 dark:text-white truncate">
+                              {n.title}
+                            </h4>
+                            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                              {n.teacherName} · {formatAcademicDate(n.createdAtMs)}
+                            </p>
                           </div>
-                          <h4 className="font-display text-sm font-bold text-slate-900 dark:text-white truncate">
-                            {n.title}
-                          </h4>
-                          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                            {n.teacherName} · {formatAcademicDate(n.createdAtMs)}
-                          </p>
-                        </div>
 
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => handleStartEditNote(n)}
-                            aria-label={`Edit ${n.title}`}
-                            className="w-8 h-8 inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-indigo-400 hover:text-indigo-600 cursor-pointer"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
-                          </button>
-                          {!n.isSeed && (
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => handleStartEditNote(n)}
+                              aria-label={`Edit ${n.title}`}
+                              className="w-8 h-8 inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-indigo-400 hover:text-indigo-600 cursor-pointer"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
+                            </button>
                             <button
                               type="button"
                               onClick={() =>
@@ -798,6 +1073,7 @@ export function TeacherDashboard({
                                   kind: 'note',
                                   id: n.id,
                                   label: n.title,
+                                  isLocalOrSeed: Boolean(n.isSeed || n.isLocalOnly),
                                 })
                               }
                               aria-label={`Delete ${n.title}`}
@@ -805,11 +1081,11 @@ export function TeacherDashboard({
                             >
                               <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                             </button>
-                          )}
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             </div>
@@ -823,19 +1099,141 @@ export function TeacherDashboard({
               >
                 <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
                   <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
-                    {editingAchieverId ? 'Edit Top Achiever' : 'Add Top Achiever'}
+                    {editingAchieverTarget ? 'Edit Top Achiever' : 'Add Top Achiever'}
                   </h3>
-                  {editingAchieverId && (
+                  {editingAchieverTarget && (
                     <button
                       type="button"
                       onClick={() => {
-                        setEditingAchieverId(null);
+                        setEditingAchieverTarget(null);
                         setAchieverForm(EMPTY_ACHIEVER_FORM);
                       }}
                       className="text-xs font-semibold text-slate-500 hover:underline cursor-pointer"
                     >
                       Cancel
                     </button>
+                  )}
+                </div>
+
+                {/* Direct Student Photo Upload with Circular Live Preview */}
+                <div>
+                  <span className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">
+                    Student Photo (Auto-Resized to 400x400px)
+                  </span>
+                  <div
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setAchieverDragActive(true);
+                    }}
+                    onDragLeave={() => setAchieverDragActive(false)}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      setAchieverDragActive(false);
+                      void handleAchieverPhotoSelected(e.dataTransfer.files?.[0]);
+                    }}
+                    className={`flex items-center gap-4 p-3.5 rounded-2xl border-2 border-dashed transition-colors ${
+                      achieverDragActive
+                        ? 'border-[#0B4F9F] bg-indigo-50/80 dark:bg-indigo-950/40'
+                        : 'border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950/60'
+                    }`}
+                  >
+                    <input
+                      ref={achieverFileInputRef}
+                      id="achiever-photo-upload"
+                      type="file"
+                      accept=".jpg,.jpeg,.png,.webp"
+                      onChange={(e) =>
+                        void handleAchieverPhotoSelected(e.target.files?.[0])
+                      }
+                      className="sr-only"
+                    />
+                    <div className="w-16 h-16 rounded-full bg-slate-200 dark:bg-slate-800 ring-2 ring-amber-400 overflow-hidden shrink-0 flex items-center justify-center">
+                      {achieverForm.photoUrl ? (
+                        <img
+                          src={achieverForm.photoUrl}
+                          alt="Achiever preview"
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <Camera
+                          className="w-6 h-6 text-slate-400"
+                          aria-hidden="true"
+                        />
+                      )}
+                    </div>
+
+                    <div className="flex-1 min-w-0 space-y-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => achieverFileInputRef.current?.click()}
+                          disabled={achieverPhotoProgress !== null}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#081B4B] hover:bg-[#0D2563] text-amber-300 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                          <UploadCloud className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>
+                            {achieverForm.photoUrl
+                              ? 'Change Student Photo'
+                              : 'Upload Student Photo'}
+                          </span>
+                        </button>
+                        {achieverForm.photoUrl && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setAchieverForm((p) => ({ ...p, photoUrl: '' }))
+                            }
+                            className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-rose-600 cursor-pointer"
+                          >
+                            Remove
+                          </button>
+                        )}
+                      </div>
+
+                      {achieverPhotoProgress !== null ? (
+                        <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                          <div
+                            className="h-full bg-amber-500 transition-all"
+                            style={{ width: `${achieverPhotoProgress}%` }}
+                          />
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setShowAchieverUrlToggle((prev) => !prev)
+                          }
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0B4F9F] dark:text-amber-400 hover:underline cursor-pointer"
+                        >
+                          <Link2 className="w-3 h-3" aria-hidden="true" />
+                          <span>
+                            {showAchieverUrlToggle
+                              ? 'Hide image URL input'
+                              : 'or paste image URL'}
+                          </span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {showAchieverUrlToggle && (
+                    <input
+                      id="achiever-photo-url"
+                      type="text"
+                      value={
+                        achieverForm.photoUrl.startsWith('data:')
+                          ? ''
+                          : achieverForm.photoUrl
+                      }
+                      onChange={(e) =>
+                        setAchieverForm((p) => ({
+                          ...p,
+                          photoUrl: e.target.value,
+                        }))
+                      }
+                      placeholder="https://example.com/student-photo.jpg"
+                      className="mt-2 w-full h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs text-slate-900 dark:text-white"
+                    />
                   )}
                 </div>
 
@@ -900,64 +1298,26 @@ export function TeacherDashboard({
                   </div>
                 </div>
 
-                <div>
-                  <label
-                    htmlFor="achiever-session"
-                    className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
-                  >
-                    Class &amp; Session
-                  </label>
-                  <input
-                    id="achiever-session"
-                    type="text"
-                    required
-                    value={achieverForm.session}
-                    onChange={(e) =>
-                      setAchieverForm((p) => ({ ...p, session: e.target.value }))
-                    }
-                    placeholder="FSc Pre-Medical · 2026"
-                    className="w-full h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
-                  />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="achiever-highlight"
-                    className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
-                  >
-                    Highlight Note
-                  </label>
-                  <input
-                    id="achiever-highlight"
-                    type="text"
-                    value={achieverForm.subjectHighlight}
-                    onChange={(e) =>
-                      setAchieverForm((p) => ({
-                        ...p,
-                        subjectHighlight: e.target.value,
-                      }))
-                    }
-                    placeholder="BISE Sahiwal Topper"
-                    className="w-full h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
-                  />
-                </div>
-
                 <div className="grid grid-cols-3 gap-3">
                   <div className="col-span-2">
                     <label
-                      htmlFor="achiever-photo"
+                      htmlFor="achiever-session"
                       className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
                     >
-                      Photo URL (Optional)
+                      Class &amp; Session
                     </label>
                     <input
-                      id="achiever-photo"
+                      id="achiever-session"
                       type="text"
-                      value={achieverForm.photoUrl}
+                      required
+                      value={achieverForm.session}
                       onChange={(e) =>
-                        setAchieverForm((p) => ({ ...p, photoUrl: e.target.value }))
+                        setAchieverForm((p) => ({
+                          ...p,
+                          session: e.target.value,
+                        }))
                       }
-                      placeholder="https://..."
+                      placeholder="FSc Pre-Medical · 2026"
                       className="w-full h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
                     />
                   </div>
@@ -985,16 +1345,38 @@ export function TeacherDashboard({
                   </div>
                 </div>
 
+                <div>
+                  <label
+                    htmlFor="achiever-highlight"
+                    className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
+                  >
+                    Highlight Note
+                  </label>
+                  <input
+                    id="achiever-highlight"
+                    type="text"
+                    value={achieverForm.subjectHighlight}
+                    onChange={(e) =>
+                      setAchieverForm((p) => ({
+                        ...p,
+                        subjectHighlight: e.target.value,
+                      }))
+                    }
+                    placeholder="BISE Sahiwal Topper"
+                    className="w-full h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                  />
+                </div>
+
                 <button
                   type="submit"
-                  disabled={achieverBusy}
-                  className="w-full min-h-[42px] px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                  disabled={achieverBusy || achieverPhotoProgress !== null}
+                  className="w-full min-h-[42px] px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#081B4B] to-[#0B4F9F] hover:brightness-110 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 shadow-md"
                 >
-                  <Plus className="w-4 h-4" aria-hidden="true" />
+                  <Plus className="w-4 h-4 text-amber-300" aria-hidden="true" />
                   <span>
                     {achieverBusy
                       ? 'Saving...'
-                      : editingAchieverId
+                      : editingAchieverTarget
                         ? 'Update Achiever'
                         : 'Add Achiever'}
                   </span>
@@ -1011,22 +1393,36 @@ export function TeacherDashboard({
                       key={a.id}
                       className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex items-center justify-between gap-4"
                     >
-                      <div>
-                        <p className="text-xs font-semibold text-amber-600 dark:text-amber-400">
-                          {a.badge} · {a.score}
-                        </p>
-                        <h4 className="font-display text-sm font-bold text-slate-900 dark:text-white">
-                          {a.name}
-                        </h4>
-                        <p className="text-xs text-slate-500 dark:text-slate-400">
-                          {a.session}
-                        </p>
+                      <div className="flex items-center gap-3 min-w-0">
+                        {a.photoUrl && (
+                          <img
+                            src={a.photoUrl}
+                            alt={a.name}
+                            className="w-11 h-11 rounded-full object-cover ring-2 ring-amber-400 shrink-0"
+                          />
+                        )}
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-amber-600 dark:text-amber-400">
+                            {a.badge} · {a.score}
+                          </p>
+                          <h4 className="font-display text-sm font-bold text-slate-900 dark:text-white truncate">
+                            {a.name}
+                          </h4>
+                          <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                            {a.session}
+                          </p>
+                        </div>
                       </div>
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1.5 shrink-0">
                         <button
                           type="button"
                           onClick={() => {
-                            setEditingAchieverId(a.isSeed ? null : a.id);
+                            setEditingAchieverTarget({
+                              id: a.id,
+                              isLocalOrSeed: Boolean(a.isSeed || a.isLocalOnly),
+                              authorId: a.authorId,
+                              createdAtMs: a.createdAtMs,
+                            });
                             setAchieverForm({
                               name: a.name,
                               score: a.score,
@@ -1042,22 +1438,21 @@ export function TeacherDashboard({
                         >
                           <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
                         </button>
-                        {!a.isSeed && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setConfirmTarget({
-                                kind: 'achiever',
-                                id: a.id,
-                                label: a.name,
-                              })
-                            }
-                            aria-label={`Delete ${a.name}`}
-                            className="w-8 h-8 inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-rose-600 cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setConfirmTarget({
+                              kind: 'achiever',
+                              id: a.id,
+                              label: a.name,
+                              isLocalOrSeed: Boolean(a.isSeed || a.isLocalOnly),
+                            })
+                          }
+                          aria-label={`Delete ${a.name}`}
+                          className="w-8 h-8 inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-rose-600 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
                       </div>
                     </div>
                   ))}
@@ -1099,7 +1494,7 @@ export function TeacherDashboard({
                       announcementActive: e.target.checked,
                     }))
                   }
-                  className="w-5 h-5 accent-indigo-600 cursor-pointer"
+                  className="w-5 h-5 accent-[#081B4B] cursor-pointer"
                 />
               </div>
 
@@ -1242,9 +1637,9 @@ export function TeacherDashboard({
                 <button
                   type="submit"
                   disabled={settingsBusy}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#081B4B] to-[#0B4F9F] hover:brightness-110 text-white text-sm font-semibold transition-all cursor-pointer disabled:opacity-50"
                 >
-                  <Save className="w-4 h-4" aria-hidden="true" />
+                  <Save className="w-4 h-4 text-amber-300" aria-hidden="true" />
                   <span>{settingsBusy ? 'Saving...' : 'Save Academy Settings'}</span>
                 </button>
               </div>
@@ -1261,7 +1656,9 @@ export function TeacherDashboard({
                   Authorize Faculty Member
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Ask a teacher to sign into the Teacher Portal and share their Firebase UID to grant publishing permissions.
+                  {user.isMasterDev
+                    ? 'Note: Authorizing additional Firebase UIDs in Firestore requires a live Google Admin sign-in.'
+                    : 'Ask a teacher to sign into the Teacher Portal and share their Firebase UID to grant publishing permissions.'}
                 </p>
 
                 <div>
@@ -1338,7 +1735,7 @@ export function TeacherDashboard({
                 <button
                   type="submit"
                   disabled={facultyBusy}
-                  className="w-full min-h-[42px] px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold cursor-pointer disabled:opacity-50"
+                  className="w-full min-h-[42px] px-4 py-2.5 rounded-xl bg-[#081B4B] hover:bg-[#0D2563] text-amber-300 text-sm font-semibold cursor-pointer disabled:opacity-50"
                 >
                   {facultyBusy ? 'Authorizing...' : 'Authorize Teacher'}
                 </button>

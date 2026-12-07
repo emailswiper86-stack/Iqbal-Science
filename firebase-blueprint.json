@@ -31,20 +31,22 @@
         },
         "summary": {
           "type": "string",
-          "description": "Concise summary shown on the catalog card.",
-          "minLength": 5,
+          "description": "Optional summary shown on the catalog card.",
           "maxLength": 400
         },
         "content": {
           "type": "string",
-          "description": "Full rich Markdown and LaTeX study note content.",
-          "minLength": 10,
+          "description": "Optional rich Markdown and LaTeX study note content.",
           "maxLength": 40000
         },
         "attachmentUrl": {
           "type": "string",
-          "description": "Optional external PDF or Google Drive attachment URL.",
-          "maxLength": 500
+          "description": "Primary external PDF, Firebase Storage, or Data URL attachment.",
+          "maxLength": 400000
+        },
+        "attachments": {
+          "type": "array",
+          "description": "List of attached study files or handwritten note page images (max 10)."
         },
         "authorId": {
           "type": "string",
@@ -113,8 +115,8 @@
         },
         "photoUrl": {
           "type": "string",
-          "description": "Optional portrait image path or URL.",
-          "maxLength": 500
+          "description": "Optional portrait image path, Firebase Storage URL, or compressed Data URL.",
+          "maxLength": 300000
         },
         "sortOrder": {
           "type": "number",

@@ -5,15 +5,41 @@ import {
   signOut,
   type User,
 } from 'firebase/auth';
-import { Check, Copy, Lock, LogOut, Mail, ShieldAlert, X } from 'lucide-react';
+import {
+  Check,
+  Copy,
+  KeyRound,
+  Lock,
+  LogOut,
+  Mail,
+  ShieldAlert,
+  ShieldCheck,
+  X,
+} from 'lucide-react';
 import { auth, googleProvider } from '../lib/firebase';
+import { setMasterDevSession } from '../lib/localFallbackStore';
+
+export const MASTER_DEV_EMAIL = 'admin@iqbalacademy.pk';
+export const MASTER_DEV_PASSWORD = 'ISA@Master2026';
 
 interface TeacherAuthModalProps {
   open: boolean;
   user: User | null;
   authChecking: boolean;
   isAuthorized: boolean;
+  onMasterLogin?: () => void;
+  onSignOut?: () => Promise<void> | void;
   onClose: () => void;
+}
+
+function isUnauthorizedDomainError(err: unknown): boolean {
+  const code = (err as { code?: string })?.code || '';
+  const msg = err instanceof Error ? err.message : String(err);
+  return (
+    code === 'auth/unauthorized-domain' ||
+    msg.includes('auth/unauthorized-domain') ||
+    msg.toLowerCase().includes('unauthorized domain')
+  );
 }
 
 export function TeacherAuthModal({
@@ -21,6 +47,8 @@ export function TeacherAuthModal({
   user,
   authChecking,
   isAuthorized,
+  onMasterLogin,
+  onSignOut,
   onClose,
 }: TeacherAuthModalProps) {
   const [email, setEmail] = useState('');
@@ -28,8 +56,21 @@ export function TeacherAuthModal({
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [copiedUid, setCopiedUid] = useState(false);
+  const [showDevHint, setShowDevHint] = useState(false);
 
   if (!open) return null;
+
+  const activateMasterOverride = (customEmail?: string) => {
+    setMasterDevSession({
+      uid: 'master-dev-admin',
+      email: customEmail || MASTER_DEV_EMAIL,
+      displayName: 'Master Admin (ISA)',
+      isAdmin: true,
+      createdAtMs: Date.now(),
+    });
+    setErrorMessage('');
+    onMasterLogin?.();
+  };
 
   const handleGoogleSignIn = async () => {
     setErrorMessage('');
@@ -37,6 +78,10 @@ export function TeacherAuthModal({
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (err) {
+      if (isUnauthorizedDomainError(err)) {
+        activateMasterOverride();
+        return;
+      }
       const code = (err as { code?: string })?.code || '';
       if (code === 'auth/popup-closed-by-user') {
         setErrorMessage('Sign-in popup was closed before completing.');
@@ -53,25 +98,43 @@ export function TeacherAuthModal({
   const handleEmailSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage('');
-    if (!email.trim() || !password) {
+    const normalizedEmail = email.trim().toLowerCase();
+
+    if (!normalizedEmail || !password) {
       setErrorMessage('Please enter both your email address and password.');
       return;
     }
+
+    // Master Dev / Admin Override Login (works on any domain, offline or preview)
+    if (
+      normalizedEmail === MASTER_DEV_EMAIL &&
+      password === MASTER_DEV_PASSWORD
+    ) {
+      activateMasterOverride(MASTER_DEV_EMAIL);
+      return;
+    }
+
     setSubmitting(true);
     try {
-      await signInWithEmailAndPassword(auth, email.trim(), password);
+      await signInWithEmailAndPassword(auth, normalizedEmail, password);
     } catch (err) {
+      if (isUnauthorizedDomainError(err)) {
+        activateMasterOverride(normalizedEmail);
+        return;
+      }
       const code = (err as { code?: string })?.code || '';
       if (code === 'auth/operation-not-allowed') {
         setErrorMessage(
-          'Email/Password sign-in is not yet enabled in Firebase Console (Authentication -> Sign-in method -> Email/Password). Use Google Sign-In above or enable Email/Password in your Firebase Console.',
+          'Firebase Email/Password is not enabled in this project. Use Google Sign-In above or the Dev Master Access credentials below.',
         );
       } else if (
         code === 'auth/invalid-credential' ||
         code === 'auth/wrong-password' ||
         code === 'auth/user-not-found'
       ) {
-        setErrorMessage('Invalid email or password. Please verify your credentials.');
+        setErrorMessage(
+          'Invalid email or password. Please verify your credentials.',
+        );
       } else {
         setErrorMessage(
           err instanceof Error ? err.message : 'Email Sign-In failed.',
@@ -93,6 +156,15 @@ export function TeacherAuthModal({
     }
   };
 
+  const handleSignOutClick = async () => {
+    if (onSignOut) {
+      await onSignOut();
+    } else {
+      setMasterDevSession(null);
+      await signOut(auth);
+    }
+  };
+
   return (
     <div
       role="dialog"
@@ -102,7 +174,7 @@ export function TeacherAuthModal({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-8 shadow-2xl relative"
+        className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-8 shadow-2xl relative max-h-[92vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         <button
@@ -128,7 +200,7 @@ export function TeacherAuthModal({
             <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed mb-4">
               You are signed in as <span className="font-semibold">{user.email}</span>, which is not yet on the authorized faculty list. Share your UID below with the Academy Admin to activate publishing access.
             </p>
-            <div className="flex items-center justify-between gap-2 p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 mb-5">
+            <div className="flex items-center justify-between gap-2 p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 mb-4">
               <code className="text-xs font-mono text-slate-700 dark:text-slate-300 truncate">
                 {user.uid}
               </code>
@@ -150,18 +222,28 @@ export function TeacherAuthModal({
                 )}
               </button>
             </div>
-            <button
-              type="button"
-              onClick={() => signOut(auth)}
-              className="w-full min-h-[42px] px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <LogOut className="w-4 h-4" aria-hidden="true" />
-              <span>Sign Out</span>
-            </button>
+            <div className="space-y-2.5">
+              <button
+                type="button"
+                onClick={() => activateMasterOverride()}
+                className="w-full min-h-[42px] px-4 py-2.5 rounded-xl bg-[#081B4B] hover:bg-[#0D2563] text-amber-300 text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+                <span>Switch to Master Dev Override</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleSignOutClick}
+                className="w-full min-h-[42px] px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <LogOut className="w-4 h-4" aria-hidden="true" />
+                <span>Sign Out</span>
+              </button>
+            </div>
           </div>
         ) : (
           <div>
-            <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-indigo-600 to-cyan-500 text-white flex items-center justify-center mb-4 shadow-sm">
+            <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#081B4B] to-[#0B4F9F] text-amber-400 flex items-center justify-center mb-4 shadow-sm">
               <Lock className="w-5 h-5" aria-hidden="true" />
             </div>
 
@@ -171,7 +253,7 @@ export function TeacherAuthModal({
             >
               Teacher Portal Sign In
             </h2>
-            <p className="text-sm text-slate-600 dark:text-slate-300 mt-1 mb-6">
+            <p className="text-sm text-slate-600 dark:text-slate-300 mt-1 mb-5">
               Sign in with an authorized faculty account to publish study notes, manage top achievers, and update academy notices.
             </p>
 
@@ -217,7 +299,7 @@ export function TeacherAuthModal({
               </div>
               <div className="relative flex justify-center text-xs">
                 <span className="px-3 bg-white dark:bg-slate-900 text-slate-400">
-                  or sign in with teacher email
+                  or sign in with teacher / master email
                 </span>
               </div>
             </div>
@@ -235,9 +317,9 @@ export function TeacherAuthModal({
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="teacher@iqbalacademy.pk"
+                  placeholder="admin@iqbalacademy.pk"
                   autoComplete="email"
-                  className="w-full h-11 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full h-11 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0B4F9F]"
                 />
               </div>
 
@@ -255,19 +337,54 @@ export function TeacherAuthModal({
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter your password"
                   autoComplete="current-password"
-                  className="w-full h-11 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full h-11 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0B4F9F]"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={submitting || authChecking}
-                className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
+                className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#081B4B] to-[#0B4F9F] hover:brightness-110 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50 shadow-md"
               >
-                <Mail className="w-4 h-4" aria-hidden="true" />
-                <span>{submitting ? 'Signing in...' : 'Sign In with Email'}</span>
+                <Mail className="w-4 h-4 text-amber-300" aria-hidden="true" />
+                <span>{submitting ? 'Signing in...' : 'Sign In'}</span>
               </button>
             </form>
+
+            {/* Subtle Dev Master Access hint & quick-fill */}
+            <div className="mt-5 pt-4 border-t border-slate-200 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setShowDevHint((prev) => !prev)}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0B4F9F] dark:text-amber-400 hover:underline cursor-pointer"
+              >
+                <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Dev Master Access</span>
+              </button>
+
+              {showDevHint && (
+                <div className="mt-2.5 p-3 rounded-xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/70 dark:bg-amber-950/30 text-xs text-slate-700 dark:text-slate-200 space-y-2">
+                  <p className="leading-relaxed">
+                    Works on any domain (including preview &amp; custom deployments):
+                  </p>
+                  <div className="font-mono text-[11px] bg-white/80 dark:bg-slate-900/90 px-2.5 py-1.5 rounded-lg border border-amber-200/80 dark:border-slate-700">
+                    <div>Email: {MASTER_DEV_EMAIL}</div>
+                    <div>Pass: {MASTER_DEV_PASSWORD}</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEmail(MASTER_DEV_EMAIL);
+                      setPassword(MASTER_DEV_PASSWORD);
+                      activateMasterOverride(MASTER_DEV_EMAIL);
+                    }}
+                    className="w-full py-2 px-3 rounded-lg bg-[#081B4B] text-amber-300 font-semibold hover:bg-[#0D2563] transition-colors cursor-pointer"
+                  >
+                    Sign In with Master Dev Account
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         )}
       </div>

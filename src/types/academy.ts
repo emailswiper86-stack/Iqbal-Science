@@ -18,6 +18,13 @@ export const GRADES = [
 
 export type Grade = (typeof GRADES)[number];
 
+export interface NoteAttachment {
+  name: string;
+  url: string;
+  mimeType: string;
+  sizeBytes: number;
+}
+
 export interface StudyNote {
   id: string;
   title: string;
@@ -27,10 +34,12 @@ export interface StudyNote {
   summary: string;
   content: string;
   attachmentUrl: string;
+  attachments?: NoteAttachment[];
   authorId: string;
   createdAtMs: number;
   updatedAtMs: number;
   isSeed?: boolean;
+  isLocalOnly?: boolean;
 }
 
 export interface StudyNoteInput {
@@ -41,6 +50,7 @@ export interface StudyNoteInput {
   summary: string;
   content: string;
   attachmentUrl: string;
+  attachments?: NoteAttachment[];
 }
 
 export interface TopAchiever {
@@ -56,6 +66,7 @@ export interface TopAchiever {
   createdAtMs: number;
   updatedAtMs: number;
   isSeed?: boolean;
+  isLocalOnly?: boolean;
 }
 
 export interface TopAchieverInput {
@@ -87,6 +98,13 @@ export interface TeacherMember {
   subjectSpecialty: string;
   addedBy: string;
   createdAtMs: number;
+}
+
+export interface TeacherSessionUser {
+  uid: string;
+  email: string | null;
+  displayName: string | null;
+  isMasterDev?: boolean;
 }
 
 export type ThemeMode = 'light' | 'dark';

@@ -9,6 +9,7 @@ import {
   sortNotesByNewest,
 } from './notesLogic';
 import {
+  isValidSafeUrl,
   validateAchieverInput,
   validateNoteInput,
   validateSettingsInput,
@@ -111,29 +112,50 @@ test('estimateReadTimeMinutes returns at least 1 minute', () => {
   assert.equal(estimateReadTimeMinutes('word '.repeat(400)), 3);
 });
 
-test('validateNoteInput rejects invalid fields and accepts valid notes', () => {
+test('validateNoteInput rejects invalid fields and accepts file-only notes without summary or content', () => {
   const bad = validateNoteInput({
     title: 'A',
     subject: 'Physics',
     grade: '9th',
-    teacherName: 'T',
-    summary: 'Hi',
-    content: 'Short',
+    teacherName: '',
+    summary: '',
+    content: '',
     attachmentUrl: 'javascript:alert(1)',
   });
   assert.equal(bad.ok, false);
-  assert.ok(bad.errors.length >= 4);
+  assert.ok(bad.errors.length >= 2);
 
-  const good = validateNoteInput({
-    title: 'Electromagnetism Notes',
+  const fileOnlyGood = validateNoteInput({
+    title: 'Chapter 2 Handwritten Notes',
     subject: 'Physics',
-    grade: '2nd Year',
-    teacherName: 'Prof. Tariq Mahmood',
-    summary: 'Faraday and Lenz laws with solved board numericals.',
-    content: 'Induced EMF is proportional to rate of change of magnetic flux.',
-    attachmentUrl: 'https://drive.google.com/file/d/sample/view',
+    grade: '9th',
+    teacherName: '',
+    summary: '',
+    content: '',
+    attachmentUrl: '',
+    attachments: [
+      {
+        name: 'page1.jpg',
+        url: 'data:image/jpeg;base64,/9j/4AAQSkZJRg==',
+        mimeType: 'image/jpeg',
+        sizeBytes: 24000,
+      },
+    ],
   });
-  assert.equal(good.ok, true);
+  assert.equal(fileOnlyGood.ok, true);
+  assert.equal(fileOnlyGood.data?.teacherName, 'Iqbal Science Academy Faculty');
+  assert.equal(
+    fileOnlyGood.data?.attachmentUrl,
+    'data:image/jpeg;base64,/9j/4AAQSkZJRg==',
+  );
+});
+
+test('isValidSafeUrl allows safe protocols, isa-local, and safe media data URLs while blocking XSS', () => {
+  assert.equal(isValidSafeUrl('https://example.com/notes.pdf'), true);
+  assert.equal(isValidSafeUrl('isa-local://note_12345'), true);
+  assert.equal(isValidSafeUrl('data:application/pdf;base64,JVBERi0='), true);
+  assert.equal(isValidSafeUrl('javascript:alert(1)'), false);
+  assert.equal(isValidSafeUrl('data:text/html;base64,PHNjcmlwdD4='), false);
 });
 
 test('validateAchieverInput and validateSettingsInput enforce boundaries', () => {
@@ -144,7 +166,7 @@ test('validateAchieverInput and validateSettingsInput enforce boundaries', () =>
       session: 'FSc Pre-Medical',
       badge: '1st Position',
       subjectHighlight: 'BISE Sahiwal',
-      photoUrl: '/src/assets/images/achiever_portrait_two_1796651248541.jpg',
+      photoUrl: 'data:image/jpeg;base64,/9j/4AAQSkZJRg==',
       sortOrder: 1,
     }).ok,
     true,

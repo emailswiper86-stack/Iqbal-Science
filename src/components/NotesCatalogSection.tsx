@@ -272,7 +272,8 @@ export function NotesCatalogSection({
                         {note.title}
                       </h3>
                       <p className="text-sm text-[#1E293B] dark:text-slate-200 leading-relaxed line-clamp-3 mb-5">
-                        {note.summary}
+                        {note.summary ||
+                          'Attached study document ready to view and download in the interactive student reader.'}
                       </p>
                     </div>
 
@@ -288,12 +289,16 @@ export function NotesCatalogSection({
                         </span>
                         <span aria-hidden="true">·</span>
                         <span className="tabular-nums">{readMinutes} min read</span>
-                        {note.attachmentUrl && (
+                        {(note.attachments?.length || note.attachmentUrl) && (
                           <>
                             <span aria-hidden="true">·</span>
                             <span className="inline-flex items-center gap-1 text-[#059669] dark:text-emerald-400 font-bold">
                               <FileDown className="w-3.5 h-3.5" aria-hidden="true" />
-                              PDF
+                              {note.attachments && note.attachments.length > 1
+                                ? `${note.attachments.length} Files`
+                                : note.attachments?.[0]?.mimeType.startsWith('image/')
+                                  ? 'Photo'
+                                  : 'PDF / File'}
                             </span>
                           </>
                         )}
