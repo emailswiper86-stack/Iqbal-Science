@@ -1,6 +1,7 @@
 import type { Subject } from '../types/academy';
 
 export interface SubjectVisualStyle {
+  topBarClass: string;
   badgeClass: string;
   accentText: string;
   iconBg: string;
@@ -9,38 +10,43 @@ export interface SubjectVisualStyle {
 
 export const SUBJECT_STYLES: Record<Subject, SubjectVisualStyle> = {
   Physics: {
+    topBarClass: 'bg-[#0B4F9F]',
     badgeClass:
-      'bg-indigo-50 text-indigo-700 border-indigo-200/80 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800/70',
-    accentText: 'text-indigo-600 dark:text-indigo-400',
-    iconBg: 'bg-gradient-to-br from-indigo-600 to-cyan-500 text-white',
-    ringClass: 'focus-visible:ring-indigo-500',
-  },
-  Chemistry: {
-    badgeClass:
-      'bg-amber-50 text-amber-800 border-amber-200/80 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800/70',
-    accentText: 'text-amber-600 dark:text-amber-400',
-    iconBg: 'bg-gradient-to-br from-amber-500 to-orange-500 text-white',
-    ringClass: 'focus-visible:ring-amber-500',
-  },
-  Biology: {
-    badgeClass:
-      'bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800/70',
-    accentText: 'text-emerald-600 dark:text-emerald-400',
-    iconBg: 'bg-gradient-to-br from-emerald-500 to-teal-600 text-white',
-    ringClass: 'focus-visible:ring-emerald-500',
+      'bg-[#0B4F9F] text-white border-[#0B4F9F] dark:bg-[#0B4F9F] dark:text-white dark:border-[#1E6BC9]',
+    accentText: 'text-[#0B4F9F] dark:text-sky-400',
+    iconBg: 'bg-[#0B4F9F] text-white shadow-sm shadow-[#0B4F9F]/30',
+    ringClass: 'focus-visible:ring-[#0B4F9F]',
   },
   Mathematics: {
+    topBarClass: 'bg-[#4338CA]',
     badgeClass:
-      'bg-cyan-50 text-cyan-800 border-cyan-200/80 dark:bg-cyan-950/60 dark:text-cyan-300 dark:border-cyan-800/70',
-    accentText: 'text-cyan-700 dark:text-cyan-300',
-    iconBg: 'bg-gradient-to-br from-cyan-500 to-indigo-600 text-white',
-    ringClass: 'focus-visible:ring-cyan-500',
+      'bg-[#4338CA] text-white border-[#4338CA] dark:bg-[#4338CA] dark:text-white dark:border-indigo-500',
+    accentText: 'text-[#4338CA] dark:text-indigo-400',
+    iconBg: 'bg-[#4338CA] text-white shadow-sm shadow-[#4338CA]/30',
+    ringClass: 'focus-visible:ring-[#4338CA]',
+  },
+  Chemistry: {
+    topBarClass: 'bg-[#D97706]',
+    badgeClass:
+      'bg-[#D97706] text-white border-[#D97706] dark:bg-[#D97706] dark:text-white dark:border-amber-500',
+    accentText: 'text-[#B45309] dark:text-amber-400',
+    iconBg: 'bg-[#D97706] text-white shadow-sm shadow-[#D97706]/30',
+    ringClass: 'focus-visible:ring-[#D97706]',
+  },
+  Biology: {
+    topBarClass: 'bg-[#059669]',
+    badgeClass:
+      'bg-[#059669] text-white border-[#059669] dark:bg-[#059669] dark:text-white dark:border-emerald-500',
+    accentText: 'text-[#047857] dark:text-emerald-400',
+    iconBg: 'bg-[#059669] text-white shadow-sm shadow-[#059669]/30',
+    ringClass: 'focus-visible:ring-[#059669]',
   },
   'Computer Science': {
+    topBarClass: 'bg-[#DC2626]',
     badgeClass:
-      'bg-slate-100 text-slate-800 border-slate-200 dark:bg-slate-800/80 dark:text-slate-200 dark:border-slate-700',
-    accentText: 'text-indigo-600 dark:text-cyan-400',
-    iconBg: 'bg-gradient-to-br from-slate-800 to-indigo-600 text-white',
-    ringClass: 'focus-visible:ring-indigo-500',
+      'bg-[#DC2626] text-white border-[#DC2626] dark:bg-[#DC2626] dark:text-white dark:border-red-500',
+    accentText: 'text-[#B91C1C] dark:text-red-400',
+    iconBg: 'bg-[#DC2626] text-white shadow-sm shadow-[#DC2626]/30',
+    ringClass: 'focus-visible:ring-[#DC2626]',
   },
 };
