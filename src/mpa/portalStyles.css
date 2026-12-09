@@ -1,0 +1,420 @@
+@import 'katex/dist/katex.min.css';
+
+/* Ensure mounted React Teacher Portal modals always layer above frozen MPA headers (.site-header) and reader overlays */
+#isaTeacherPortalRoot {
+  position: relative;
+  z-index: 120;
+  font-family: 'Manrope', Arial, sans-serif;
+}
+
+#isaTeacherPortalRoot [role='dialog'] {
+  z-index: 120;
+}
+
+/* Scoped academic Markdown + KaTeX styling inside Teacher Dashboard live preview and Reader */
+#isaTeacherPortalRoot .academic-prose,
+#readerOverlay .academic-prose {
+  font-size: 0.975rem;
+  line-height: 1.75;
+  color: #1e293b;
+}
+
+#isaTeacherPortalRoot .academic-prose h1,
+#isaTeacherPortalRoot .academic-prose h2,
+#isaTeacherPortalRoot .academic-prose h3,
+#isaTeacherPortalRoot .academic-prose h4,
+#readerOverlay .academic-prose h1,
+#readerOverlay .academic-prose h2,
+#readerOverlay .academic-prose h3,
+#readerOverlay .academic-prose h4 {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-weight: 700;
+  color: #0b2343;
+  margin-top: 1.5rem;
+  margin-bottom: 0.65rem;
+  line-height: 1.3;
+}
+
+#isaTeacherPortalRoot .academic-prose h1 {
+  font-size: 1.6rem;
+}
+#isaTeacherPortalRoot .academic-prose h2 {
+  font-size: 1.32rem;
+  padding-bottom: 0.35rem;
+  border-bottom: 1px solid #e2e8f0;
+}
+#isaTeacherPortalRoot .academic-prose h3 {
+  font-size: 1.1rem;
+}
+
+#isaTeacherPortalRoot .academic-prose p {
+  margin-bottom: 0.9rem;
+}
+
+#isaTeacherPortalRoot .academic-prose ul,
+#isaTeacherPortalRoot .academic-prose ol {
+  margin: 0.75rem 0 1rem 1.4rem;
+}
+
+#isaTeacherPortalRoot .academic-prose ul {
+  list-style-type: disc;
+}
+
+#isaTeacherPortalRoot .academic-prose ol {
+  list-style-type: decimal;
+}
+
+#isaTeacherPortalRoot .academic-prose li {
+  margin-bottom: 0.35rem;
+}
+
+#isaTeacherPortalRoot .academic-prose blockquote {
+  border-left: 4px solid #075baa;
+  background-color: rgba(7, 91, 170, 0.06);
+  padding: 0.75rem 1rem;
+  border-radius: 0 0.75rem 0.75rem 0;
+  margin: 1rem 0;
+  color: #0b2343;
+  font-style: italic;
+}
+
+#isaTeacherPortalRoot .academic-prose code {
+  font-family: 'DM Mono', monospace;
+  font-size: 0.85em;
+  background-color: #f1f5f9;
+  padding: 0.15rem 0.35rem;
+  border-radius: 0.375rem;
+}
+
+#isaTeacherPortalRoot .academic-prose pre {
+  background-color: #071528;
+  color: #f8fafc;
+  padding: 1rem;
+  border-radius: 0.75rem;
+  overflow-x: auto;
+  margin: 1rem 0;
+}
+
+#isaTeacherPortalRoot .academic-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1rem 0;
+  font-size: 0.9rem;
+}
+
+#isaTeacherPortalRoot .academic-prose th,
+#isaTeacherPortalRoot .academic-prose td {
+  border: 1px solid #cbd5e1;
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+}
+
+#isaTeacherPortalRoot .academic-prose th {
+  background-color: #f1f5f9;
+  font-weight: 600;
+}
+
+/* =====================================================================
+   Multi-Format Study Reader Engine (#readerOverlay) — CSS additions
+   ===================================================================== */
+#readerOverlay.reader-css-fullscreen {
+  padding: 0 !important;
+  z-index: 9999 !important;
+}
+
+#readerOverlay.reader-css-fullscreen .reader-dialog {
+  width: 100vw !important;
+  height: 100dvh !important;
+  max-width: none !important;
+  max-height: none !important;
+  border: 0 !important;
+}
+
+#readerOverlay .tool-button.is-active {
+  border-color: rgba(229, 184, 79, 0.72);
+  background: rgba(229, 184, 79, 0.14);
+  color: #e5b84f;
+}
+
+#readerOverlay .reader-download-btn {
+  border-color: rgba(229, 184, 79, 0.45);
+  background: rgba(229, 184, 79, 0.12);
+  color: #f2d895;
+}
+
+#readerOverlay .reader-download-btn:hover {
+  background: rgba(229, 184, 79, 0.22);
+  color: #ffffff;
+}
+
+#readerOverlay .reader-info-download {
+  padding-top: 16px;
+}
+
+#readerOverlay .reader-side-download {
+  width: 100%;
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 12px;
+  border: 1px solid rgba(229, 184, 79, 0.48);
+  background: rgba(229, 184, 79, 0.12);
+  color: #f2d895;
+  font: 700 10px 'DM Mono', monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s, border-color 0.2s;
+}
+
+#readerOverlay .reader-side-download:hover {
+  background: rgba(229, 184, 79, 0.22);
+  border-color: #e5b84f;
+  color: #ffffff;
+}
+
+#readerOverlay .reader-side-download i {
+  width: 14px;
+  height: 14px;
+}
+
+#readerOverlay .reader-doc-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border: 1px solid #cbd5e1;
+  background: #f1f5f9;
+  color: #0b2343;
+  font-size: 12px;
+}
+
+#readerOverlay .reader-doc-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+#readerOverlay .reader-doc-meta strong {
+  font-size: 12px;
+  color: #0b2343;
+  word-break: break-word;
+}
+
+#readerOverlay .reader-doc-meta span {
+  font-family: 'DM Mono', monospace;
+  font-size: 10px;
+  color: #475569;
+  letter-spacing: 0.04em;
+}
+
+#readerOverlay .reader-doc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+#readerOverlay .reader-inline-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 11px;
+  border: 1px solid #0b3762;
+  background: #0b3762;
+  color: #ffffff;
+  font: 700 10px 'DM Mono', monospace;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+#readerOverlay .reader-inline-btn:hover {
+  background: #075baa;
+  border-color: #075baa;
+}
+
+#readerOverlay .reader-inline-btn.secondary {
+  background: #ffffff;
+  color: #0b3762;
+  border-color: #94a3b8;
+}
+
+#readerOverlay .reader-inline-btn.secondary:hover {
+  background: #e2e8f0;
+}
+
+#readerOverlay .reader-pdf-shell {
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  overflow: hidden;
+}
+
+#readerOverlay .reader-pdf-frame,
+#readerOverlay .reader-doc-frame {
+  display: block;
+  width: 100%;
+  height: clamp(420px, 60vh, 680px);
+  border: 0;
+  background: #f8fafc;
+}
+
+#readerOverlay .reader-pdf-frame .reader-doc-fallback {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+}
+
+#readerOverlay .reader-pdf-mobile-hint {
+  padding: 10px 14px;
+  border-top: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #334155;
+  font-size: 11px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+#readerOverlay .reader-image-stage {
+  overflow: auto;
+  max-height: 70vh;
+  padding: 12px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  text-align: center;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x pan-y pinch-zoom;
+}
+
+#readerOverlay .reader-scan-img {
+  display: block;
+  margin: 0 auto;
+  height: auto;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  cursor: zoom-in;
+  user-select: none;
+  transition: width 0.16s ease-out;
+}
+
+#readerOverlay .reader-scan-img.is-zoomed {
+  cursor: zoom-out;
+  max-width: none;
+}
+
+#readerOverlay .reader-txt-pre {
+  margin: 0;
+  padding: 20px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #1e293b;
+  font-family: 'Manrope', Arial, sans-serif;
+  font-size: inherit;
+  line-height: 1.78;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+#readerOverlay .reader-doc-fallback {
+  padding: 28px 22px;
+  border: 1px solid #cbd5e1;
+  background: linear-gradient(145deg, #ffffff, #f8fafc);
+  text-align: center;
+}
+
+#readerOverlay .reader-doc-badge {
+  display: inline-block;
+  padding: 5px 12px;
+  margin-bottom: 12px;
+  border: 1px solid #075baa;
+  background: rgba(7, 91, 170, 0.08);
+  color: #075baa;
+  font: 700 10px 'DM Mono', monospace;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+#readerOverlay .reader-doc-fallback h4 {
+  margin: 0 0 8px;
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: 22px;
+  color: #0b2343;
+}
+
+#readerOverlay .reader-doc-fallback p {
+  max-width: 440px;
+  margin: 0 auto 18px;
+  color: #475569;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+@media (max-width: 850px) {
+  #readerOverlay .reader-toc.mobile-open {
+    background: #09192d;
+  }
+}
+
+@media (max-width: 560px) {
+  #readerOverlay .reader-dialog {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 100vw;
+  }
+  #readerOverlay .reader-topbar {
+    min-width: 0;
+    padding: 0 10px;
+    gap: 8px;
+  }
+  #readerOverlay .reader-brand {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  #readerOverlay .reader-brand-copy {
+    min-width: 0;
+    flex: 1;
+  }
+  #readerOverlay .reader-brand-copy span {
+    max-width: 100%;
+  }
+  #readerOverlay .reader-tools {
+    flex: none;
+    gap: 4px;
+  }
+  #readerOverlay .tool-button {
+    min-width: 28px;
+    height: 29px;
+    padding: 0 5px;
+  }
+  #readerOverlay .tool-button.close-reader {
+    margin-left: 2px;
+  }
+  #readerOverlay .reader-bottom {
+    min-width: 0;
+    padding: 0 10px;
+    gap: 8px;
+  }
+  #readerOverlay .reader-pdf-frame,
+  #readerOverlay .reader-doc-frame {
+    height: clamp(320px, 52dvh, 460px);
+  }
+  #readerOverlay .reader-image-stage {
+    max-height: 56dvh;
+    padding: 8px;
+  }
+}
+

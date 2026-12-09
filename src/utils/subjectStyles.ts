@@ -41,6 +41,14 @@ export const SUBJECT_STYLES: Record<Subject, SubjectVisualStyle> = {
     iconBg: 'bg-[#059669] text-white shadow-sm shadow-[#059669]/30',
     ringClass: 'focus-visible:ring-[#059669]',
   },
+  English: {
+    topBarClass: 'bg-[#475569]',
+    badgeClass:
+      'bg-[#475569] text-white border-[#475569] dark:bg-[#475569] dark:text-white dark:border-slate-500',
+    accentText: 'text-[#334155] dark:text-slate-300',
+    iconBg: 'bg-[#475569] text-white shadow-sm shadow-[#475569]/30',
+    ringClass: 'focus-visible:ring-[#475569]',
+  },
   'Computer Science': {
     topBarClass: 'bg-[#DC2626]',
     badgeClass:

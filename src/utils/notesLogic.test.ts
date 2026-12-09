@@ -129,6 +129,7 @@ test('validateNoteInput rejects invalid fields and accepts file-only notes witho
     title: 'Chapter 2 Handwritten Notes',
     subject: 'Physics',
     grade: '9th',
+    academicLevel: 'Matriculation',
     teacherName: '',
     summary: '',
     content: '',
@@ -141,8 +142,17 @@ test('validateNoteInput rejects invalid fields and accepts file-only notes witho
         sizeBytes: 24000,
       },
     ],
+    sections: [
+      {
+        title: 'Key Equations',
+        subtitle: 'Unit summary',
+        html: '<p>v = u + at</p>',
+      },
+    ],
   });
   assert.equal(fileOnlyGood.ok, true);
+  assert.equal(fileOnlyGood.data?.academicLevel, 'Matriculation');
+  assert.equal(fileOnlyGood.data?.sections?.length, 1);
   assert.equal(fileOnlyGood.data?.teacherName, 'Iqbal Science Academy Faculty');
   assert.equal(
     fileOnlyGood.data?.attachmentUrl,
@@ -172,16 +182,33 @@ test('validateAchieverInput and validateSettingsInput enforce boundaries', () =>
     true,
   );
 
+  const settingsOk = validateSettingsInput({
+    academyName: 'Iqbal Science Academy',
+    tagline: 'Knowledge is Power',
+    logoUrl: 'data:image/png;base64,iVBORw0KGgo=',
+    phoneNumber: '+92 300 6984120',
+    announcementText: 'Admissions Open',
+    announcementActive: true,
+    campusAddress: 'Main Campus, Okara',
+    classTimings: 'Mon – Sat: 3:00 PM – 8:00 PM',
+    whatsappNumber: '+923001234567',
+    mapEmbedUrl: 'https://www.google.com/maps?q=Okara&output=embed',
+    mapsDirectionsUrl: 'https://www.google.com/maps/search/?api=1&query=Okara',
+  });
+  assert.equal(settingsOk.ok, true);
+  assert.equal(settingsOk.data?.phoneNumber, '+92 300 6984120');
+
   assert.equal(
     validateSettingsInput({
+      logoUrl: 'javascript:alert(1)',
       announcementText: 'Admissions Open',
       announcementActive: true,
       campusAddress: 'Main Campus, Okara',
       classTimings: 'Mon – Sat: 3:00 PM – 8:00 PM',
       whatsappNumber: '+923001234567',
-      mapEmbedUrl: 'https://www.google.com/maps?q=Okara&output=embed',
-      mapsDirectionsUrl: 'https://www.google.com/maps/search/?api=1&query=Okara',
+      mapEmbedUrl: '',
+      mapsDirectionsUrl: '',
     }).ok,
-    true,
+    false,
   );
 });

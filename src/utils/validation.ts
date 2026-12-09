@@ -1,9 +1,18 @@
 import {
+  ACADEMIC_LEVELS,
+  ACHIEVER_DISTINCTIONS,
+  ACHIEVER_PROGRAMS,
   GRADES,
+  RESOURCE_TYPES,
   SUBJECTS,
+  type AcademicLevel,
   type AcademySettings,
+  type AchieverDistinctionCategory,
+  type AchieverProgramCategory,
   type Grade,
+  type HeroStatItem,
   type NoteAttachment,
+  type ResourceType,
   type StudyNoteInput,
   type Subject,
   type TopAchieverInput,
@@ -61,6 +70,28 @@ export function sanitizeAttachments(
   }));
 }
 
+import type {
+  NoteSection,
+} from '../types/academy';
+
+function sanitizeSections(
+  rawSections: NoteSection[] | undefined,
+): NoteSection[] | undefined {
+  if (!Array.isArray(rawSections) || rawSections.length === 0) {
+    return undefined;
+  }
+  const cleaned = rawSections
+    .slice(0, 20)
+    .filter((s) => s && typeof s === 'object')
+    .map((s) => ({
+      title: String(s.title || 'Section').trim().slice(0, 160),
+      subtitle: String(s.subtitle || '').trim().slice(0, 200),
+      html: String(s.html || '').trim().slice(0, 15000),
+    }))
+    .filter((s) => s.title.length > 0 || s.html.length > 0);
+  return cleaned.length > 0 ? cleaned : undefined;
+}
+
 export function validateNoteInput(
   raw: StudyNoteInput,
 ): ValidationResult<StudyNoteInput> {
@@ -72,6 +103,21 @@ export function validateNoteInput(
   const content = raw.content.trim().slice(0, 40000);
   const attachmentUrl = raw.attachmentUrl.trim().slice(0, 400000);
   const attachments = sanitizeAttachments(raw.attachments);
+  const sections = sanitizeSections(raw.sections);
+  const chapterLabel = raw.chapterLabel?.trim().slice(0, 60);
+  const academicLevel = ACADEMIC_LEVELS.includes(
+    raw.academicLevel as AcademicLevel,
+  )
+    ? (raw.academicLevel as AcademicLevel)
+    : undefined;
+  const resourceType = RESOURCE_TYPES.includes(raw.resourceType as ResourceType)
+    ? raw.resourceType
+    : 'Chapter Notes';
+  const readTimeMinutes =
+    typeof raw.readTimeMinutes === 'number' &&
+    Number.isFinite(raw.readTimeMinutes)
+      ? Math.max(1, Math.min(180, Math.round(raw.readTimeMinutes)))
+      : undefined;
 
   if (title.length < 2) errors.push('Title must be at least 2 characters.');
   if (!SUBJECTS.includes(raw.subject as Subject)) {
@@ -88,7 +134,12 @@ export function validateNoteInput(
       errors.push(`Invalid attachment file URL for ${att.name}.`);
     }
   }
-  if (!content && !attachmentUrl && attachments.length === 0) {
+  if (
+    !content &&
+    !attachmentUrl &&
+    attachments.length === 0 &&
+    (!sections || sections.length === 0)
+  ) {
     errors.push(
       'Please upload at least one study file, paste a PDF link, or enter note content.',
     );
@@ -105,11 +156,17 @@ export function validateNoteInput(
       title,
       subject: raw.subject,
       grade: raw.grade,
+      ...(academicLevel ? { academicLevel } : {}),
       teacherName,
       summary,
       content,
       attachmentUrl: attachmentUrl || (attachments[0]?.url ?? ''),
       attachments,
+      resourceType,
+      ...(chapterLabel ? { chapterLabel } : {}),
+      ...(readTimeMinutes ? { readTimeMinutes } : {}),
+      ...(typeof raw.featured === 'boolean' ? { featured: raw.featured } : {}),
+      ...(sections ? { sections } : {}),
     },
   };
 }
@@ -128,6 +185,17 @@ export function validateAchieverInput(
     0,
     Math.min(1000, Math.round(Number(raw.sortOrder) || 0)),
   );
+  const programCategory = ACHIEVER_PROGRAMS.includes(
+    raw.programCategory as AchieverProgramCategory,
+  )
+    ? raw.programCategory
+    : undefined;
+  const achievementCategory = ACHIEVER_DISTINCTIONS.includes(
+    raw.achievementCategory as AchieverDistinctionCategory,
+  )
+    ? raw.achievementCategory
+    : undefined;
+  const academicYear = raw.academicYear?.trim().slice(0, 12);
 
   if (name.length < 2) errors.push('Student name must be at least 2 characters.');
   if (score.length < 1) errors.push('Marks or score is required.');
@@ -152,20 +220,46 @@ export function validateAchieverInput(
       subjectHighlight,
       photoUrl,
       sortOrder,
+      ...(programCategory ? { programCategory } : {}),
+      ...(achievementCategory ? { achievementCategory } : {}),
+      ...(academicYear ? { academicYear } : {}),
+      ...(typeof raw.isFeatured === 'boolean'
+        ? { isFeatured: raw.isFeatured }
+        : {}),
     },
   };
+}
+
+function sanitizeHeroStats(
+  stats: HeroStatItem[] | undefined,
+): HeroStatItem[] | undefined {
+  if (!Array.isArray(stats)) return undefined;
+  const cleaned = stats
+    .slice(0, 4)
+    .map((item) => ({
+      value: String(item?.value || '').trim().slice(0, 24),
+      label: String(item?.label || '').trim().slice(0, 60),
+    }))
+    .filter((item) => item.value.length > 0 && item.label.length > 0);
+  return cleaned.length > 0 ? cleaned : undefined;
 }
 
 export function validateSettingsInput(
   raw: AcademySettings,
 ): ValidationResult<AcademySettings> {
   const errors: string[] = [];
+  const academyName = raw.academyName?.trim().slice(0, 100);
+  const tagline = raw.tagline?.trim().slice(0, 80);
+  const logoUrl = raw.logoUrl?.trim().slice(0, 300000) ?? '';
+  const admissionsEmail = raw.admissionsEmail?.trim().slice(0, 120);
+  const phoneNumber = raw.phoneNumber?.trim().slice(0, 40);
   const announcementText = raw.announcementText.trim().slice(0, 280);
   const campusAddress = raw.campusAddress.trim().slice(0, 200);
   const classTimings = raw.classTimings.trim().slice(0, 140);
   const whatsappNumber = raw.whatsappNumber.trim().slice(0, 24);
   const mapEmbedUrl = raw.mapEmbedUrl.trim().slice(0, 600);
   const mapsDirectionsUrl = raw.mapsDirectionsUrl.trim().slice(0, 600);
+  const heroStats = sanitizeHeroStats(raw.heroStats);
 
   if (campusAddress.length < 3) {
     errors.push('Campus address must be at least 3 characters.');
@@ -175,6 +269,9 @@ export function validateSettingsInput(
   }
   if (whatsappNumber.length < 7) {
     errors.push('WhatsApp number must be at least 7 characters.');
+  }
+  if (logoUrl && !isValidSafeUrl(logoUrl)) {
+    errors.push('Uploaded logo must be a valid image.');
   }
   if (mapEmbedUrl && !isValidSafeUrl(mapEmbedUrl)) {
     errors.push('Google Maps Embed URL must be a valid https:// URL.');
@@ -191,6 +288,11 @@ export function validateSettingsInput(
     ok: true,
     errors: [],
     data: {
+      ...(academyName ? { academyName } : {}),
+      ...(tagline ? { tagline } : {}),
+      logoUrl,
+      ...(admissionsEmail ? { admissionsEmail } : {}),
+      ...(phoneNumber ? { phoneNumber } : {}),
       announcementText,
       announcementActive: Boolean(raw.announcementActive),
       campusAddress,
@@ -198,6 +300,10 @@ export function validateSettingsInput(
       whatsappNumber,
       mapEmbedUrl,
       mapsDirectionsUrl,
+      ...(typeof raw.heroStatsApproved === 'boolean'
+        ? { heroStatsApproved: raw.heroStatsApproved }
+        : {}),
+      ...(heroStats ? { heroStats } : {}),
     },
   };
 }

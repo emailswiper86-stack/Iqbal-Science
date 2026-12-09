@@ -2,14 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Award,
   BookOpen,
-  Camera,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   CloudUpload,
   Edit3,
   Eye,
   FileText,
   Image as ImageIcon,
-  Link2,
   LogOut,
   Paperclip,
   Plus,
@@ -24,10 +24,26 @@ import {
   authorizeTeacherMember,
   createAchiever,
   createNote,
+  deleteAcademicProgram,
   deleteAchiever,
+  deleteAdmissionFaqItem,
+  deleteBoardResultEntry,
+  deleteCampusFacility,
+  deleteCampusGalleryItem,
+  deleteEntrySpotlight,
   deleteNote,
+  deletePublicFacultyProfile,
+  deleteTestimonialItem,
   removeTeacherMember,
+  saveAcademicProgram,
   saveAcademySettings,
+  saveAdmissionFaqItem,
+  saveBoardResultEntry,
+  saveCampusFacility,
+  saveCampusGalleryItem,
+  saveEntrySpotlight,
+  savePublicFacultyProfile,
+  saveTestimonialItem,
   subscribeTeachers,
   syncSampleDataToFirestore,
   updateAchiever,
@@ -38,15 +54,32 @@ import {
   isImageMimeOrName,
   isPdfMimeOrName,
   isWordMimeOrName,
-  uploadAchieverPhoto,
   uploadStudyFile,
 } from '../lib/storageService';
 import {
+  ACADEMIC_LEVELS,
+  ACHIEVER_DISTINCTIONS,
+  ACHIEVER_PROGRAMS,
   GRADES,
+  RESOURCE_TYPES,
   SUBJECTS,
+  type AcademicLevel,
+  type AcademicProgram,
   type AcademySettings,
+  type AchieverDistinctionCategory,
+  type AchieverProgramCategory,
+  type AdmissionFaq,
+  type BoardResultEntry,
+  type CampusFacility,
+  type CampusGalleryItem,
+  type EntrySpotlight,
   type Grade,
+  type HeroStatItem,
   type NoteAttachment,
+  type NoteSection,
+  type PublicFacultyMember,
+  type ResourceType,
+  type StudentTestimonial,
   type StudyNote,
   type StudyNoteInput,
   type Subject,
@@ -55,9 +88,11 @@ import {
   type TopAchiever,
   type TopAchieverInput,
 } from '../types/academy';
+import { normalizeNoteLevel } from '../utils/mpaFilters';
 import { formatAcademicDate } from '../utils/notesLogic';
 import { SUBJECT_STYLES } from '../utils/subjectStyles';
 import { ConfirmModal } from './ConfirmModal';
+import { ImageUploadPicker } from './ImageUploadPicker';
 import { MarkdownViewer } from './MarkdownViewer';
 
 interface TeacherDashboardProps {
@@ -70,6 +105,14 @@ interface TeacherDashboardProps {
   achieversFromCloud: boolean;
   settings: AcademySettings;
   settingsFromCloud: boolean;
+  programs?: AcademicProgram[];
+  faculty?: PublicFacultyMember[];
+  campusGallery?: CampusGalleryItem[];
+  facilities?: CampusFacility[];
+  boardResults?: BoardResultEntry[];
+  entrySpotlights?: EntrySpotlight[];
+  testimonials?: StudentTestimonial[];
+  faqs?: AdmissionFaq[];
   onSignOut: () => Promise<void> | void;
   onClose: () => void;
 }
@@ -80,11 +123,16 @@ const EMPTY_NOTE_FORM: StudyNoteInput = {
   title: '',
   subject: 'Physics',
   grade: '9th',
+  academicLevel: 'Matriculation',
   teacherName: '',
   summary: '',
   content: '',
   attachmentUrl: '',
   attachments: [],
+  resourceType: 'Chapter Notes',
+  chapterLabel: '',
+  readTimeMinutes: undefined,
+  featured: false,
 };
 
 const EMPTY_ACHIEVER_FORM: TopAchieverInput = {
@@ -95,9 +143,188 @@ const EMPTY_ACHIEVER_FORM: TopAchieverInput = {
   subjectHighlight: '',
   photoUrl: '',
   sortOrder: 1,
+  programCategory: 'intermediate',
+  achievementCategory: 'merit',
+  academicYear: '2026',
+  isFeatured: false,
 };
 
-type DashboardTab = 'notes' | 'achievers' | 'settings' | 'faculty';
+type DashboardTab = 'notes' | 'achievers' | 'content' | 'settings' | 'faculty';
+type ContentSubTab =
+  | 'publicFaculty'
+  | 'programs'
+  | 'campusGallery'
+  | 'facilities'
+  | 'boardResults'
+  | 'entrySpotlights'
+  | 'testimonials'
+  | 'faqs';
+
+const FACILITY_ICON_OPTIONS = [
+  { value: 'presentation', label: 'Classrooms / Presentation' },
+  { value: 'microscope', label: 'Science Lab / Microscope' },
+  { value: 'book-open', label: 'Study Areas / Library' },
+  { value: 'message-circle-heart', label: 'Student Support / Counseling' },
+  { value: 'flask-conical', label: 'Chemistry / Practical Lab' },
+  { value: 'laptop', label: 'Computing / ICS Lab' },
+  { value: 'shield-check', label: 'Safety & Supervision' },
+  { value: 'sparkles', label: 'Academic Enrichment' },
+] as const;
+
+interface SectionDraftItem {
+  title: string;
+  subtitle: string;
+  bodyText: string;
+  preservedHtml?: string;
+  dirty?: boolean;
+}
+
+function escapeSectionHtml(raw: string): string {
+  return raw
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+function sectionHtmlToPlainText(html: string): string {
+  if (!html) return '';
+  return html
+    .replace(/<li[^>]*>/gi, '\n- ')
+    .replace(/<\/li>/gi, '')
+    .replace(/<\/(p|h3|h4|div|ul|ol)>/gi, '\n')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+function plainTextToSectionHtml(plain: string): string {
+  const lines = plain.replace(/\r\n/g, '\n').split('\n');
+  const out: string[] = [];
+  let inList = false;
+
+  const closeList = () => {
+    if (inList) {
+      out.push('</ul>');
+      inList = false;
+    }
+  };
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) {
+      closeList();
+      continue;
+    }
+    if (line.startsWith('- ') || line.startsWith('* ')) {
+      if (!inList) {
+        out.push('<ul>');
+        inList = true;
+      }
+      out.push(`<li>${escapeSectionHtml(line.slice(2).trim())}</li>`);
+      continue;
+    }
+    closeList();
+    out.push(`<p>${escapeSectionHtml(line)}</p>`);
+  }
+
+  closeList();
+  return out.join('') || '<p>Review this section carefully.</p>';
+}
+
+const EMPTY_PUBLIC_FACULTY: Omit<PublicFacultyMember, 'id'> = {
+  name: '',
+  subject: 'Biology',
+  subjectKey: 'biology',
+  role: '',
+  bio: '',
+  qualification: '',
+  experience: '',
+  departmentLabel: 'Science faculty',
+  imageUrl: '',
+  tagLabel: 'Faculty profile',
+  sortOrder: 1,
+};
+
+const EMPTY_PROGRAM_FORM: Omit<AcademicProgram, 'id'> = {
+  indexLabel: 'Pathway 01 · Academic level',
+  title: '',
+  description: '',
+  ctaLabel: 'Explore this pathway',
+  programChoice: '',
+  imageUrl: '',
+  tags: [],
+  featured: false,
+  sortOrder: 1,
+};
+
+const EMPTY_GALLERY_FORM: Omit<CampusGalleryItem, 'id'> = {
+  kicker: '01 · Campus spaces',
+  title: '',
+  modalTitle: '',
+  imageUrl: '',
+  sortOrder: 1,
+};
+
+const EMPTY_FACILITY_FORM: Omit<CampusFacility, 'id'> = {
+  icon: 'presentation',
+  title: '',
+  description: '',
+  sortOrder: 1,
+};
+
+const EMPTY_BOARD_RESULT: Omit<BoardResultEntry, 'id'> = {
+  studentLabel: '',
+  classLevel: '10th',
+  board: 'BISE Sahiwal',
+  marks: '',
+  year: '2026',
+  recognition: '',
+  sortOrder: 1,
+};
+
+const EMPTY_SPOTLIGHT_FORM: Omit<EntrySpotlight, 'id'> = {
+  pathwayBadge: 'Pathway 01 · Medical',
+  examTag: 'MDCAT',
+  kicker: 'Curiosity · Care · Commitment',
+  headline: '',
+  description: '',
+  footerLabel: 'Entry-test recognition',
+  ctaLabel: 'Explore preparation',
+  sortOrder: 1,
+};
+
+const EMPTY_TESTIMONIAL: Omit<StudentTestimonial, 'id'> = {
+  headline: '',
+  quote: '',
+  attributionLabel: '',
+  summary: '',
+  avatarInitial: 'S',
+  imageUrl: '',
+  featuredOnHome: true,
+  contextLabel: '',
+  sortOrder: 1,
+};
+
+const EMPTY_FAQ: Omit<AdmissionFaq, 'id'> = {
+  question: '',
+  answer: '',
+  sortOrder: 1,
+};
+
+const DEFAULT_HERO_STATS_SLOTS: HeroStatItem[] = [
+  { value: '04', label: 'Academic pathways' },
+  { value: '01', label: 'Commitment to every learner' },
+  { value: '360°', label: 'Learning & student support' },
+  { value: '∞', label: 'Potential to go further' },
+];
 
 export function TeacherDashboard({
   open,
@@ -109,10 +336,20 @@ export function TeacherDashboard({
   achieversFromCloud,
   settings,
   settingsFromCloud,
+  programs = [],
+  faculty = [],
+  campusGallery = [],
+  facilities = [],
+  boardResults = [],
+  entrySpotlights = [],
+  testimonials = [],
+  faqs = [],
   onSignOut,
   onClose,
 }: TeacherDashboardProps) {
   const [activeTab, setActiveTab] = useState<DashboardTab>('notes');
+  const [contentSubTab, setContentSubTab] =
+    useState<ContentSubTab>('publicFaculty');
   const [statusBanner, setStatusBanner] = useState<{
     type: 'success' | 'error';
     text: string;
@@ -124,6 +361,8 @@ export function TeacherDashboard({
     isLocalOrSeed: boolean;
     authorId: string;
     createdAtMs: number;
+    initialContent: string;
+    sections?: NoteSection[];
   } | null>(null);
   const [noteForm, setNoteForm] = useState<StudyNoteInput>(() => {
     try {
@@ -146,6 +385,9 @@ export function TeacherDashboard({
     };
   });
   const [showMarkdownPreview, setShowMarkdownPreview] = useState(false);
+  const [academicLevelManual, setAcademicLevelManual] = useState(false);
+  const [showSectionsEditor, setShowSectionsEditor] = useState(false);
+  const [sectionsDraft, setSectionsDraft] = useState<SectionDraftItem[]>([]);
   const [noteBusy, setNoteBusy] = useState(false);
   const [draftSavedAt, setDraftSavedAt] = useState<string>('');
   const [noteDragActive, setNoteDragActive] = useState(false);
@@ -165,15 +407,48 @@ export function TeacherDashboard({
   const [achieverForm, setAchieverForm] =
     useState<TopAchieverInput>(EMPTY_ACHIEVER_FORM);
   const [achieverBusy, setAchieverBusy] = useState(false);
-  const [achieverPhotoProgress, setAchieverPhotoProgress] = useState<
-    number | null
-  >(null);
-  const [achieverDragActive, setAchieverDragActive] = useState(false);
-  const [showAchieverUrlToggle, setShowAchieverUrlToggle] = useState(false);
-  const achieverFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Public content editors
+  const [editingFacultyId, setEditingFacultyId] = useState<string | null>(null);
+  const [publicFacultyForm, setPublicFacultyForm] =
+    useState<Omit<PublicFacultyMember, 'id'>>(EMPTY_PUBLIC_FACULTY);
+  const [editingProgramId, setEditingProgramId] = useState<string | null>(null);
+  const [programForm, setProgramForm] =
+    useState<Omit<AcademicProgram, 'id'>>(EMPTY_PROGRAM_FORM);
+  const [programTagsInput, setProgramTagsInput] = useState('');
+  const [editingGalleryId, setEditingGalleryId] = useState<string | null>(null);
+  const [galleryForm, setGalleryForm] =
+    useState<Omit<CampusGalleryItem, 'id'>>(EMPTY_GALLERY_FORM);
+  const [editingFacilityId, setEditingFacilityId] = useState<string | null>(null);
+  const [facilityForm, setFacilityForm] =
+    useState<Omit<CampusFacility, 'id'>>(EMPTY_FACILITY_FORM);
+  const [editingBoardResultId, setEditingBoardResultId] = useState<string | null>(
+    null,
+  );
+  const [boardResultForm, setBoardResultForm] =
+    useState<Omit<BoardResultEntry, 'id'>>(EMPTY_BOARD_RESULT);
+  const [editingSpotlightId, setEditingSpotlightId] = useState<string | null>(
+    null,
+  );
+  const [spotlightForm, setSpotlightForm] =
+    useState<Omit<EntrySpotlight, 'id'>>(EMPTY_SPOTLIGHT_FORM);
+  const [editingTestimonialId, setEditingTestimonialId] = useState<string | null>(
+    null,
+  );
+  const [testimonialForm, setTestimonialForm] =
+    useState<Omit<StudentTestimonial, 'id'>>(EMPTY_TESTIMONIAL);
+  const [editingFaqId, setEditingFaqId] = useState<string | null>(null);
+  const [faqForm, setFaqForm] = useState<Omit<AdmissionFaq, 'id'>>(EMPTY_FAQ);
+  const [contentBusy, setContentBusy] = useState(false);
 
   // Academy settings state
-  const [settingsForm, setSettingsForm] = useState<AcademySettings>(settings);
+  const [settingsForm, setSettingsForm] = useState<AcademySettings>(() => ({
+    ...settings,
+    heroStats:
+      settings.heroStats && settings.heroStats.length > 0
+        ? settings.heroStats
+        : DEFAULT_HERO_STATS_SLOTS,
+  }));
   const [settingsBusy, setSettingsBusy] = useState(false);
 
   // Faculty management state (Admin only)
@@ -186,7 +461,18 @@ export function TeacherDashboard({
 
   // Confirmation modal state
   const [confirmTarget, setConfirmTarget] = useState<{
-    kind: 'note' | 'achiever' | 'teacher';
+    kind:
+      | 'note'
+      | 'achiever'
+      | 'teacher'
+      | 'publicFaculty'
+      | 'program'
+      | 'campusGallery'
+      | 'facility'
+      | 'boardResult'
+      | 'entrySpotlight'
+      | 'testimonial'
+      | 'faq';
     id: string;
     label: string;
     isLocalOrSeed?: boolean;
@@ -195,7 +481,13 @@ export function TeacherDashboard({
   const [seedBusy, setSeedBusy] = useState(false);
 
   useEffect(() => {
-    setSettingsForm(settings);
+    setSettingsForm({
+      ...settings,
+      heroStats:
+        settings.heroStats && settings.heroStats.length > 0
+          ? settings.heroStats
+          : DEFAULT_HERO_STATS_SLOTS,
+    });
   }, [settings]);
 
   useEffect(() => {
@@ -302,24 +594,24 @@ export function TeacherDashboard({
     });
   };
 
-  const handleAchieverPhotoSelected = async (file: File | undefined) => {
-    if (!file) return;
-    setStatusBanner(null);
-    setAchieverPhotoProgress(10);
-    try {
-      const url = await uploadAchieverPhoto(file, (pct) => {
-        setAchieverPhotoProgress(pct);
-      });
-      setAchieverForm((prev) => ({ ...prev, photoUrl: url }));
-      showSuccess('Student photo resized and ready to save.');
-    } catch (err) {
-      showError(err);
-    } finally {
-      setAchieverPhotoProgress(null);
-      if (achieverFileInputRef.current) {
-        achieverFileInputRef.current.value = '';
-      }
-    }
+  const buildSectionsPayload = (): NoteSection[] | undefined => {
+    const cleaned = sectionsDraft
+      .map((sec) => {
+        const title = sec.title.trim();
+        const subtitle = sec.subtitle.trim();
+        const bodyText = sec.bodyText.trim();
+        if (!title && !bodyText) return null;
+        return {
+          title: title || 'Section',
+          subtitle,
+          html:
+            !sec.dirty && sec.preservedHtml
+              ? sec.preservedHtml
+              : plainTextToSectionHtml(bodyText),
+        };
+      })
+      .filter((s): s is NoteSection => s !== null);
+    return cleaned.length > 0 ? cleaned : undefined;
   };
 
   const handleSaveNote = async (e: React.FormEvent) => {
@@ -327,8 +619,15 @@ export function TeacherDashboard({
     setStatusBanner(null);
     setNoteBusy(true);
     try {
+      const builtSections = buildSectionsPayload();
+      const payload: StudyNoteInput = {
+        ...noteForm,
+        academicLevel:
+          noteForm.academicLevel || normalizeNoteLevel(noteForm.grade),
+        sections: builtSections,
+      };
       if (editingNoteTarget) {
-        await updateNote(editingNoteTarget.id, noteForm, {
+        await updateNote(editingNoteTarget.id, payload, {
           isLocalOrSeed: editingNoteTarget.isLocalOrSeed,
           authorId: editingNoteTarget.authorId,
           createdAtMs: editingNoteTarget.createdAtMs,
@@ -336,11 +635,14 @@ export function TeacherDashboard({
         showSuccess('Study note updated and published live.');
         setEditingNoteTarget(null);
       } else {
-        await createNote(noteForm, user.uid);
+        await createNote(payload, user.uid);
         showSuccess('New study note published to the student library.');
         localStorage.removeItem(DRAFT_STORAGE_KEY);
         setDraftSavedAt('');
       }
+      setAcademicLevelManual(false);
+      setSectionsDraft([]);
+      setShowSectionsEditor(false);
       setNoteForm({
         ...EMPTY_NOTE_FORM,
         teacherName: user.displayName || '',
@@ -358,22 +660,48 @@ export function TeacherDashboard({
       isLocalOrSeed: Boolean(note.isSeed || note.isLocalOnly),
       authorId: note.authorId,
       createdAtMs: note.createdAtMs,
+      initialContent: note.content,
+      sections: note.sections,
     });
+    setAcademicLevelManual(Boolean(note.academicLevel));
     setNoteForm({
       title: note.title,
       subject: note.subject,
       grade: note.grade,
+      academicLevel: note.academicLevel || normalizeNoteLevel(note.grade),
       teacherName: note.teacherName,
       summary: note.summary,
       content: note.content,
       attachmentUrl: note.attachmentUrl,
       attachments: note.attachments ?? [],
+      resourceType: note.resourceType || 'Chapter Notes',
+      chapterLabel: note.chapterLabel || '',
+      readTimeMinutes: note.readTimeMinutes,
+      featured: Boolean(note.featured),
     });
+    if (note.sections && note.sections.length > 0) {
+      setSectionsDraft(
+        note.sections.map((s) => ({
+          title: s.title,
+          subtitle: s.subtitle,
+          bodyText: sectionHtmlToPlainText(s.html),
+          preservedHtml: s.html,
+          dirty: false,
+        })),
+      );
+      setShowSectionsEditor(true);
+    } else {
+      setSectionsDraft([]);
+      setShowSectionsEditor(false);
+    }
     setActiveTab('notes');
   };
 
   const handleCancelEditNote = () => {
     setEditingNoteTarget(null);
+    setAcademicLevelManual(false);
+    setSectionsDraft([]);
+    setShowSectionsEditor(false);
     setNoteForm({
       ...EMPTY_NOTE_FORM,
       teacherName: user.displayName || '',
@@ -445,6 +773,217 @@ export function TeacherDashboard({
     }
   };
 
+  const handleSavePublicFaculty = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setStatusBanner(null);
+    setContentBusy(true);
+    try {
+      await savePublicFacultyProfile(
+        {
+          ...(editingFacultyId ? { id: editingFacultyId } : {}),
+          ...publicFacultyForm,
+        },
+        user.uid,
+      );
+      showSuccess(
+        editingFacultyId
+          ? 'Public faculty profile updated.'
+          : 'Public faculty profile added.',
+      );
+      setEditingFacultyId(null);
+      setPublicFacultyForm(EMPTY_PUBLIC_FACULTY);
+    } catch (err) {
+      showError(err);
+    } finally {
+      setContentBusy(false);
+    }
+  };
+
+  const handleSaveBoardResult = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setStatusBanner(null);
+    setContentBusy(true);
+    try {
+      await saveBoardResultEntry(
+        {
+          ...(editingBoardResultId ? { id: editingBoardResultId } : {}),
+          ...boardResultForm,
+        },
+        user.uid,
+      );
+      showSuccess(
+        editingBoardResultId
+          ? 'Board result entry updated.'
+          : 'Board result entry added.',
+      );
+      setEditingBoardResultId(null);
+      setBoardResultForm(EMPTY_BOARD_RESULT);
+    } catch (err) {
+      showError(err);
+    } finally {
+      setContentBusy(false);
+    }
+  };
+
+  const handleSaveTestimonial = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setStatusBanner(null);
+    setContentBusy(true);
+    try {
+      await saveTestimonialItem(
+        {
+          ...(editingTestimonialId ? { id: editingTestimonialId } : {}),
+          ...testimonialForm,
+        },
+        user.uid,
+      );
+      showSuccess(
+        editingTestimonialId
+          ? 'Student reflection updated.'
+          : 'Student reflection published.',
+      );
+      setEditingTestimonialId(null);
+      setTestimonialForm(EMPTY_TESTIMONIAL);
+    } catch (err) {
+      showError(err);
+    } finally {
+      setContentBusy(false);
+    }
+  };
+
+  const handleSaveProgram = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setStatusBanner(null);
+    setContentBusy(true);
+    try {
+      const tags = programTagsInput
+        .split(',')
+        .map((t) => t.trim())
+        .filter(Boolean)
+        .slice(0, 6);
+      await saveAcademicProgram(
+        {
+          ...(editingProgramId ? { id: editingProgramId } : {}),
+          ...programForm,
+          tags,
+        },
+        user.uid,
+      );
+      showSuccess(
+        editingProgramId
+          ? 'Academic program card updated.'
+          : 'Academic program card added.',
+      );
+      setEditingProgramId(null);
+      setProgramForm(EMPTY_PROGRAM_FORM);
+      setProgramTagsInput('');
+    } catch (err) {
+      showError(err);
+    } finally {
+      setContentBusy(false);
+    }
+  };
+
+  const handleSaveGalleryItem = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setStatusBanner(null);
+    setContentBusy(true);
+    try {
+      await saveCampusGalleryItem(
+        {
+          ...(editingGalleryId ? { id: editingGalleryId } : {}),
+          ...galleryForm,
+        },
+        user.uid,
+      );
+      showSuccess(
+        editingGalleryId
+          ? 'Campus gallery photograph updated.'
+          : 'Campus gallery photograph added.',
+      );
+      setEditingGalleryId(null);
+      setGalleryForm(EMPTY_GALLERY_FORM);
+    } catch (err) {
+      showError(err);
+    } finally {
+      setContentBusy(false);
+    }
+  };
+
+  const handleSaveFacility = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setStatusBanner(null);
+    setContentBusy(true);
+    try {
+      await saveCampusFacility(
+        {
+          ...(editingFacilityId ? { id: editingFacilityId } : {}),
+          ...facilityForm,
+        },
+        user.uid,
+      );
+      showSuccess(
+        editingFacilityId
+          ? 'Campus facility updated.'
+          : 'Campus facility added.',
+      );
+      setEditingFacilityId(null);
+      setFacilityForm(EMPTY_FACILITY_FORM);
+    } catch (err) {
+      showError(err);
+    } finally {
+      setContentBusy(false);
+    }
+  };
+
+  const handleSaveSpotlight = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setStatusBanner(null);
+    setContentBusy(true);
+    try {
+      await saveEntrySpotlight(
+        {
+          ...(editingSpotlightId ? { id: editingSpotlightId } : {}),
+          ...spotlightForm,
+        },
+        user.uid,
+      );
+      showSuccess(
+        editingSpotlightId
+          ? 'Entry-test spotlight updated.'
+          : 'Entry-test spotlight added.',
+      );
+      setEditingSpotlightId(null);
+      setSpotlightForm(EMPTY_SPOTLIGHT_FORM);
+    } catch (err) {
+      showError(err);
+    } finally {
+      setContentBusy(false);
+    }
+  };
+
+  const handleSaveFaq = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setStatusBanner(null);
+    setContentBusy(true);
+    try {
+      await saveAdmissionFaqItem(
+        {
+          ...(editingFaqId ? { id: editingFaqId } : {}),
+          ...faqForm,
+        },
+        user.uid,
+      );
+      showSuccess(editingFaqId ? 'Admission FAQ updated.' : 'Admission FAQ added.');
+      setEditingFaqId(null);
+      setFaqForm(EMPTY_FAQ);
+    } catch (err) {
+      showError(err);
+    } finally {
+      setContentBusy(false);
+    }
+  };
+
   const handleConfirmDelete = async () => {
     if (!confirmTarget) return;
     setDeleteBusy(true);
@@ -467,6 +1006,63 @@ export function TeacherDashboard({
           setAchieverForm(EMPTY_ACHIEVER_FORM);
         }
         showSuccess(`Removed "${confirmTarget.label}".`);
+      } else if (confirmTarget.kind === 'publicFaculty') {
+        await deletePublicFacultyProfile(confirmTarget.id);
+        if (editingFacultyId === confirmTarget.id) {
+          setEditingFacultyId(null);
+          setPublicFacultyForm(EMPTY_PUBLIC_FACULTY);
+        }
+        showSuccess(`Removed faculty profile "${confirmTarget.label}".`);
+      } else if (confirmTarget.kind === 'program') {
+        await deleteAcademicProgram(confirmTarget.id);
+        if (editingProgramId === confirmTarget.id) {
+          setEditingProgramId(null);
+          setProgramForm(EMPTY_PROGRAM_FORM);
+          setProgramTagsInput('');
+        }
+        showSuccess(`Removed program "${confirmTarget.label}".`);
+      } else if (confirmTarget.kind === 'campusGallery') {
+        await deleteCampusGalleryItem(confirmTarget.id);
+        if (editingGalleryId === confirmTarget.id) {
+          setEditingGalleryId(null);
+          setGalleryForm(EMPTY_GALLERY_FORM);
+        }
+        showSuccess(`Removed campus photo "${confirmTarget.label}".`);
+      } else if (confirmTarget.kind === 'facility') {
+        await deleteCampusFacility(confirmTarget.id);
+        if (editingFacilityId === confirmTarget.id) {
+          setEditingFacilityId(null);
+          setFacilityForm(EMPTY_FACILITY_FORM);
+        }
+        showSuccess(`Removed facility "${confirmTarget.label}".`);
+      } else if (confirmTarget.kind === 'boardResult') {
+        await deleteBoardResultEntry(confirmTarget.id);
+        if (editingBoardResultId === confirmTarget.id) {
+          setEditingBoardResultId(null);
+          setBoardResultForm(EMPTY_BOARD_RESULT);
+        }
+        showSuccess(`Removed board result "${confirmTarget.label}".`);
+      } else if (confirmTarget.kind === 'entrySpotlight') {
+        await deleteEntrySpotlight(confirmTarget.id);
+        if (editingSpotlightId === confirmTarget.id) {
+          setEditingSpotlightId(null);
+          setSpotlightForm(EMPTY_SPOTLIGHT_FORM);
+        }
+        showSuccess(`Removed spotlight "${confirmTarget.label}".`);
+      } else if (confirmTarget.kind === 'testimonial') {
+        await deleteTestimonialItem(confirmTarget.id);
+        if (editingTestimonialId === confirmTarget.id) {
+          setEditingTestimonialId(null);
+          setTestimonialForm(EMPTY_TESTIMONIAL);
+        }
+        showSuccess(`Removed story "${confirmTarget.label}".`);
+      } else if (confirmTarget.kind === 'faq') {
+        await deleteAdmissionFaqItem(confirmTarget.id);
+        if (editingFaqId === confirmTarget.id) {
+          setEditingFaqId(null);
+          setFaqForm(EMPTY_FAQ);
+        }
+        showSuccess(`Removed FAQ "${confirmTarget.label}".`);
       } else {
         await removeTeacherMember(confirmTarget.id);
         showSuccess(`Revoked faculty access for "${confirmTarget.label}".`);
@@ -603,6 +1199,21 @@ export function TeacherDashboard({
           <button
             type="button"
             role="tab"
+            aria-selected={activeTab === 'content'}
+            onClick={() => setActiveTab('content')}
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+              activeTab === 'content'
+                ? 'bg-[#081B4B] text-amber-300'
+                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+          >
+            <FileText className="w-4 h-4" aria-hidden="true" />
+            <span>Campus Content</span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
             aria-selected={activeTab === 'settings'}
             onClick={() => setActiveTab('settings')}
             className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
@@ -661,7 +1272,7 @@ export function TeacherDashboard({
         {/* Tab Content */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-6">
           {activeTab === 'notes' && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
               {/* Left: Publish / Edit Note Form */}
               <form
                 onSubmit={handleSaveNote}
@@ -870,6 +1481,36 @@ export function TeacherDashboard({
 
                   <div>
                     <label
+                      htmlFor="note-academic-level"
+                      className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
+                    >
+                      Academic Level *
+                    </label>
+                    <select
+                      id="note-academic-level"
+                      value={
+                        noteForm.academicLevel ||
+                        normalizeNoteLevel(noteForm.grade)
+                      }
+                      onChange={(e) => {
+                        setAcademicLevelManual(true);
+                        setNoteForm((p) => ({
+                          ...p,
+                          academicLevel: e.target.value as AcademicLevel,
+                        }));
+                      }}
+                      className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0B4F9F]"
+                    >
+                      {ACADEMIC_LEVELS.map((lvl) => (
+                        <option key={lvl} value={lvl}>
+                          {lvl}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label
                       htmlFor="note-grade"
                       className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
                     >
@@ -878,12 +1519,16 @@ export function TeacherDashboard({
                     <select
                       id="note-grade"
                       value={noteForm.grade}
-                      onChange={(e) =>
+                      onChange={(e) => {
+                        const nextGrade = e.target.value as Grade;
                         setNoteForm((p) => ({
                           ...p,
-                          grade: e.target.value as Grade,
-                        }))
-                      }
+                          grade: nextGrade,
+                          ...(academicLevelManual
+                            ? {}
+                            : { academicLevel: normalizeNoteLevel(nextGrade) }),
+                        }));
+                      }}
                       className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0B4F9F]"
                     >
                       {GRADES.map((g) => (
@@ -892,6 +1537,96 @@ export function TeacherDashboard({
                         </option>
                       ))}
                     </select>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="note-resource-type"
+                      className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
+                    >
+                      Resource Type
+                    </label>
+                    <select
+                      id="note-resource-type"
+                      value={noteForm.resourceType || 'Chapter Notes'}
+                      onChange={(e) =>
+                        setNoteForm((p) => ({
+                          ...p,
+                          resourceType: e.target.value as ResourceType,
+                        }))
+                      }
+                      className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0B4F9F]"
+                    >
+                      {RESOURCE_TYPES.map((rt) => (
+                        <option key={rt} value={rt}>
+                          {rt}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="note-chapter-label"
+                      className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
+                    >
+                      Chapter / Unit Label (Optional)
+                    </label>
+                    <input
+                      id="note-chapter-label"
+                      type="text"
+                      maxLength={60}
+                      value={noteForm.chapterLabel || ''}
+                      onChange={(e) =>
+                        setNoteForm((p) => ({ ...p, chapterLabel: e.target.value }))
+                      }
+                      placeholder="e.g., Chapter 01 or Unit 04"
+                      className="w-full h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0B4F9F]"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="note-read-time"
+                      className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
+                    >
+                      Estimated Read Time (Minutes)
+                    </label>
+                    <input
+                      id="note-read-time"
+                      type="number"
+                      min={1}
+                      max={180}
+                      value={noteForm.readTimeMinutes ?? ''}
+                      onChange={(e) =>
+                        setNoteForm((p) => ({
+                          ...p,
+                          readTimeMinutes: e.target.value
+                            ? Number(e.target.value)
+                            : undefined,
+                        }))
+                      }
+                      placeholder="Auto-calculated if empty"
+                      className="w-full h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0B4F9F]"
+                    />
+                  </div>
+
+                  <div className="flex items-center gap-2.5 pt-5">
+                    <input
+                      id="note-featured"
+                      type="checkbox"
+                      checked={Boolean(noteForm.featured)}
+                      onChange={(e) =>
+                        setNoteForm((p) => ({ ...p, featured: e.target.checked }))
+                      }
+                      className="w-4 h-4 accent-[#081B4B] cursor-pointer"
+                    />
+                    <label
+                      htmlFor="note-featured"
+                      className="text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer"
+                    >
+                      Feature at top of Study Notes Library
+                    </label>
                   </div>
 
                   <div>
@@ -989,6 +1724,133 @@ export function TeacherDashboard({
                       />
                     )}
                   </div>
+
+                  {/* Optional Structured Chapters / Reader Sections Builder */}
+                  <div className="sm:col-span-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-3.5">
+                    <button
+                      type="button"
+                      onClick={() => setShowSectionsEditor((prev) => !prev)}
+                      aria-expanded={showSectionsEditor}
+                      className="w-full flex items-center justify-between gap-2 text-left text-xs font-bold text-slate-800 dark:text-slate-200 cursor-pointer"
+                    >
+                      <span>
+                        Optional: Structured Reader Chapters / Sections (
+                        {sectionsDraft.length})
+                      </span>
+                      {showSectionsEditor ? (
+                        <ChevronUp className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      ) : (
+                        <ChevronDown className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      )}
+                    </button>
+
+                    {showSectionsEditor && (
+                      <div className="mt-3 space-y-3">
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                          Break long study guides into navigable reader chapters. Use &quot;- &quot; at the start of a line for bullet points. Leave empty for file-only or Markdown notes.
+                        </p>
+
+                        {sectionsDraft.map((sec, idx) => (
+                          <div
+                            key={idx}
+                            className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 space-y-2.5"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[11px] font-bold text-[#0B4F9F] dark:text-amber-400">
+                                Section {idx + 1}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setSectionsDraft((prev) =>
+                                    prev.filter((_, i) => i !== idx),
+                                  )
+                                }
+                                aria-label={`Remove section ${idx + 1}`}
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 hover:underline cursor-pointer"
+                              >
+                                <Trash2 className="w-3 h-3" aria-hidden="true" />
+                                <span>Remove</span>
+                              </button>
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                              <input
+                                type="text"
+                                value={sec.title}
+                                onChange={(e) =>
+                                  setSectionsDraft((prev) =>
+                                    prev.map((item, i) =>
+                                      i === idx
+                                        ? { ...item, title: e.target.value }
+                                        : item,
+                                    ),
+                                  )
+                                }
+                                placeholder="Section title (e.g., Newton's First Law)"
+                                aria-label={`Section ${idx + 1} title`}
+                                className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs text-slate-900 dark:text-white"
+                              />
+                              <input
+                                type="text"
+                                value={sec.subtitle}
+                                onChange={(e) =>
+                                  setSectionsDraft((prev) =>
+                                    prev.map((item, i) =>
+                                      i === idx
+                                        ? { ...item, subtitle: e.target.value }
+                                        : item,
+                                    ),
+                                  )
+                                }
+                                placeholder="Subtitle (optional)"
+                                aria-label={`Section ${idx + 1} subtitle`}
+                                className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs text-slate-900 dark:text-white"
+                              />
+                            </div>
+                            <textarea
+                              rows={3}
+                              value={sec.bodyText}
+                              onChange={(e) =>
+                                setSectionsDraft((prev) =>
+                                  prev.map((item, i) =>
+                                    i === idx
+                                      ? {
+                                          ...item,
+                                          bodyText: e.target.value,
+                                          dirty: true,
+                                        }
+                                      : item,
+                                  ),
+                                )
+                              }
+                              placeholder="Plain paragraphs or '- bullet point' lines..."
+                              aria-label={`Section ${idx + 1} content`}
+                              className="w-full p-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs text-slate-900 dark:text-white"
+                            />
+                          </div>
+                        ))}
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSectionsDraft((prev) => [
+                              ...prev,
+                              {
+                                title: '',
+                                subtitle: '',
+                                bodyText: '',
+                                dirty: true,
+                              },
+                            ])
+                          }
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-dashed border-[#0B4F9F] text-xs font-semibold text-[#0B4F9F] dark:text-amber-300 hover:bg-indigo-50/50 dark:hover:bg-indigo-950/30 cursor-pointer"
+                        >
+                          <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Add Reader Section</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 </div>
 
                 <div className="flex items-center justify-end gap-3 pt-2">
@@ -1010,7 +1872,7 @@ export function TeacherDashboard({
               </form>
 
               {/* Right: Published Notes List */}
-              <div className="lg:col-span-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 flex flex-col">
+              <div className="lg:col-span-5 lg:sticky lg:top-0 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 flex flex-col">
                 <div className="flex items-center justify-between pb-3 mb-4 border-b border-slate-100 dark:border-slate-800">
                   <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
                     Published Library ({notes.length})
@@ -1115,127 +1977,25 @@ export function TeacherDashboard({
                   )}
                 </div>
 
-                {/* Direct Student Photo Upload with Circular Live Preview */}
-                <div>
-                  <span className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">
-                    Student Photo (Auto-Resized to 400x400px)
-                  </span>
-                  <div
-                    onDragOver={(e) => {
-                      e.preventDefault();
-                      setAchieverDragActive(true);
-                    }}
-                    onDragLeave={() => setAchieverDragActive(false)}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      setAchieverDragActive(false);
-                      void handleAchieverPhotoSelected(e.dataTransfer.files?.[0]);
-                    }}
-                    className={`flex items-center gap-4 p-3.5 rounded-2xl border-2 border-dashed transition-colors ${
-                      achieverDragActive
-                        ? 'border-[#0B4F9F] bg-indigo-50/80 dark:bg-indigo-950/40'
-                        : 'border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950/60'
-                    }`}
-                  >
-                    <input
-                      ref={achieverFileInputRef}
-                      id="achiever-photo-upload"
-                      type="file"
-                      accept=".jpg,.jpeg,.png,.webp"
-                      onChange={(e) =>
-                        void handleAchieverPhotoSelected(e.target.files?.[0])
-                      }
-                      className="sr-only"
-                    />
-                    <div className="w-16 h-16 rounded-full bg-slate-200 dark:bg-slate-800 ring-2 ring-amber-400 overflow-hidden shrink-0 flex items-center justify-center">
-                      {achieverForm.photoUrl ? (
-                        <img
-                          src={achieverForm.photoUrl}
-                          alt="Achiever preview"
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <Camera
-                          className="w-6 h-6 text-slate-400"
-                          aria-hidden="true"
-                        />
-                      )}
-                    </div>
-
-                    <div className="flex-1 min-w-0 space-y-2">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => achieverFileInputRef.current?.click()}
-                          disabled={achieverPhotoProgress !== null}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#081B4B] hover:bg-[#0D2563] text-amber-300 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
-                        >
-                          <UploadCloud className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>
-                            {achieverForm.photoUrl
-                              ? 'Change Student Photo'
-                              : 'Upload Student Photo'}
-                          </span>
-                        </button>
-                        {achieverForm.photoUrl && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setAchieverForm((p) => ({ ...p, photoUrl: '' }))
-                            }
-                            className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-rose-600 cursor-pointer"
-                          >
-                            Remove
-                          </button>
-                        )}
-                      </div>
-
-                      {achieverPhotoProgress !== null ? (
-                        <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
-                          <div
-                            className="h-full bg-amber-500 transition-all"
-                            style={{ width: `${achieverPhotoProgress}%` }}
-                          />
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setShowAchieverUrlToggle((prev) => !prev)
-                          }
-                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0B4F9F] dark:text-amber-400 hover:underline cursor-pointer"
-                        >
-                          <Link2 className="w-3 h-3" aria-hidden="true" />
-                          <span>
-                            {showAchieverUrlToggle
-                              ? 'Hide image URL input'
-                              : 'or paste image URL'}
-                          </span>
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  {showAchieverUrlToggle && (
-                    <input
-                      id="achiever-photo-url"
-                      type="text"
-                      value={
-                        achieverForm.photoUrl.startsWith('data:')
-                          ? ''
-                          : achieverForm.photoUrl
-                      }
-                      onChange={(e) =>
-                        setAchieverForm((p) => ({
-                          ...p,
-                          photoUrl: e.target.value,
-                        }))
-                      }
-                      placeholder="https://example.com/student-photo.jpg"
-                      className="mt-2 w-full h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs text-slate-900 dark:text-white"
-                    />
-                  )}
-                </div>
+                <ImageUploadPicker
+                  id="achiever-photo-upload"
+                  label="Student Photo (Auto-Resized)"
+                  value={achieverForm.photoUrl}
+                  folder="achievers"
+                  shape="circle"
+                  buttonLabel={
+                    achieverForm.photoUrl
+                      ? 'Change Student Photo'
+                      : 'Upload Student Photo'
+                  }
+                  onChange={(url) =>
+                    setAchieverForm((p) => ({ ...p, photoUrl: url }))
+                  }
+                  onUploaded={() =>
+                    showSuccess('Student photo resized and ready to save.')
+                  }
+                  onError={showError}
+                />
 
                 <div>
                   <label
@@ -1345,6 +2105,105 @@ export function TeacherDashboard({
                   </div>
                 </div>
 
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label
+                      htmlFor="achiever-program"
+                      className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
+                    >
+                      Program Category
+                    </label>
+                    <select
+                      id="achiever-program"
+                      value={achieverForm.programCategory || 'intermediate'}
+                      onChange={(e) =>
+                        setAchieverForm((p) => ({
+                          ...p,
+                          programCategory: e.target.value as AchieverProgramCategory,
+                        }))
+                      }
+                      className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                    >
+                      {ACHIEVER_PROGRAMS.map((prog) => (
+                        <option key={prog} value={prog}>
+                          {prog.toUpperCase()}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="achiever-distinction"
+                      className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
+                    >
+                      Distinction Type
+                    </label>
+                    <select
+                      id="achiever-distinction"
+                      value={achieverForm.achievementCategory || 'merit'}
+                      onChange={(e) =>
+                        setAchieverForm((p) => ({
+                          ...p,
+                          achievementCategory:
+                            e.target.value as AchieverDistinctionCategory,
+                        }))
+                      }
+                      className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                    >
+                      {ACHIEVER_DISTINCTIONS.map((dist) => (
+                        <option key={dist} value={dist}>
+                          {dist.charAt(0).toUpperCase() + dist.slice(1)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 items-center">
+                  <div>
+                    <label
+                      htmlFor="achiever-year"
+                      className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
+                    >
+                      Academic Year
+                    </label>
+                    <input
+                      id="achiever-year"
+                      type="text"
+                      maxLength={12}
+                      value={achieverForm.academicYear || ''}
+                      onChange={(e) =>
+                        setAchieverForm((p) => ({
+                          ...p,
+                          academicYear: e.target.value,
+                        }))
+                      }
+                      placeholder="2026"
+                      className="w-full h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                    />
+                  </div>
+                  <div className="flex items-center gap-2 pt-5">
+                    <input
+                      id="achiever-featured"
+                      type="checkbox"
+                      checked={Boolean(achieverForm.isFeatured)}
+                      onChange={(e) =>
+                        setAchieverForm((p) => ({
+                          ...p,
+                          isFeatured: e.target.checked,
+                        }))
+                      }
+                      className="w-4 h-4 accent-[#081B4B] cursor-pointer"
+                    />
+                    <label
+                      htmlFor="achiever-featured"
+                      className="text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer"
+                    >
+                      Feature on Honor Roll Spotlight
+                    </label>
+                  </div>
+                </div>
+
                 <div>
                   <label
                     htmlFor="achiever-highlight"
@@ -1369,7 +2228,7 @@ export function TeacherDashboard({
 
                 <button
                   type="submit"
-                  disabled={achieverBusy || achieverPhotoProgress !== null}
+                  disabled={achieverBusy}
                   className="w-full min-h-[42px] px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#081B4B] to-[#0B4F9F] hover:brightness-110 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 shadow-md"
                 >
                   <Plus className="w-4 h-4 text-amber-300" aria-hidden="true" />
@@ -1431,6 +2290,10 @@ export function TeacherDashboard({
                               subjectHighlight: a.subjectHighlight,
                               photoUrl: a.photoUrl,
                               sortOrder: a.sortOrder,
+                              programCategory: a.programCategory || 'intermediate',
+                              achievementCategory: a.achievementCategory || 'merit',
+                              academicYear: a.academicYear || '2026',
+                              isFeatured: Boolean(a.isFeatured),
                             });
                           }}
                           aria-label={`Edit ${a.name}`}
@@ -1461,6 +2324,1472 @@ export function TeacherDashboard({
             </div>
           )}
 
+          {activeTab === 'content' && (
+            <div className="space-y-5">
+              <div className="flex flex-wrap items-center gap-2">
+                {(
+                  [
+                    { id: 'publicFaculty', label: `Public Faculty (${faculty.length})` },
+                    { id: 'programs', label: `Academic Programs (${programs.length})` },
+                    { id: 'campusGallery', label: `Campus Gallery (${campusGallery.length})` },
+                    { id: 'facilities', label: `Facilities (${facilities.length})` },
+                    { id: 'boardResults', label: `Board Results (${boardResults.length})` },
+                    { id: 'entrySpotlights', label: `MDCAT / ECAT (${entrySpotlights.length})` },
+                    { id: 'testimonials', label: `Student Stories (${testimonials.length})` },
+                    { id: 'faqs', label: `Admission FAQs (${faqs.length})` },
+                  ] as const
+                ).map((sub) => (
+                  <button
+                    key={sub.id}
+                    type="button"
+                    onClick={() => setContentSubTab(sub.id)}
+                    className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+                      contentSubTab === sub.id
+                        ? 'bg-[#081B4B] border-[#081B4B] text-amber-300'
+                        : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                    }`}
+                  >
+                    {sub.label}
+                  </button>
+                ))}
+              </div>
+
+              {contentSubTab === 'publicFaculty' && (
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                  <form
+                    onSubmit={handleSavePublicFaculty}
+                    className="lg:col-span-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3.5"
+                  >
+                    <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
+                      <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
+                        {editingFacultyId ? 'Edit Public Faculty' : 'Add Public Faculty'}
+                      </h3>
+                      {editingFacultyId && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingFacultyId(null);
+                            setPublicFacultyForm(EMPTY_PUBLIC_FACULTY);
+                          }}
+                          className="text-xs font-semibold text-slate-500 hover:underline cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <input
+                        type="text"
+                        required
+                        value={publicFacultyForm.name}
+                        onChange={(e) =>
+                          setPublicFacultyForm((p) => ({ ...p, name: e.target.value }))
+                        }
+                        placeholder="Faculty name *"
+                        className="col-span-2 h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                      />
+                      <select
+                        value={publicFacultyForm.subjectKey}
+                        onChange={(e) => {
+                          const key = e.target.value as PublicFacultyMember['subjectKey'];
+                          const labelMap: Record<PublicFacultyMember['subjectKey'], string> = {
+                            biology: 'Biology',
+                            chemistry: 'Chemistry',
+                            physics: 'Physics',
+                            mathematics: 'Mathematics',
+                            english: 'English',
+                            'entry-test': 'Entry Test Preparation',
+                          };
+                          setPublicFacultyForm((p) => ({
+                            ...p,
+                            subjectKey: key,
+                            subject: labelMap[key],
+                          }));
+                        }}
+                        className="h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                      >
+                        <option value="biology">Biology</option>
+                        <option value="chemistry">Chemistry</option>
+                        <option value="physics">Physics</option>
+                        <option value="mathematics">Mathematics</option>
+                        <option value="english">English</option>
+                        <option value="entry-test">Entry Test</option>
+                      </select>
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        value={publicFacultyForm.sortOrder}
+                        onChange={(e) =>
+                          setPublicFacultyForm((p) => ({
+                            ...p,
+                            sortOrder: Number(e.target.value),
+                          }))
+                        }
+                        placeholder="Order"
+                        className="h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                      />
+                    </div>
+                    <input
+                      type="text"
+                      required
+                      value={publicFacultyForm.role}
+                      onChange={(e) =>
+                        setPublicFacultyForm((p) => ({ ...p, role: e.target.value }))
+                      }
+                      placeholder="Role / designation *"
+                      className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                    />
+                    <div className="grid grid-cols-2 gap-3">
+                      <input
+                        type="text"
+                        value={publicFacultyForm.qualification}
+                        onChange={(e) =>
+                          setPublicFacultyForm((p) => ({
+                            ...p,
+                            qualification: e.target.value,
+                          }))
+                        }
+                        placeholder="Qualification"
+                        className="h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                      />
+                      <input
+                        type="text"
+                        value={publicFacultyForm.experience}
+                        onChange={(e) =>
+                          setPublicFacultyForm((p) => ({
+                            ...p,
+                            experience: e.target.value,
+                          }))
+                        }
+                        placeholder="Experience"
+                        className="h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                      />
+                    </div>
+                    <input
+                      type="text"
+                      value={publicFacultyForm.departmentLabel}
+                      onChange={(e) =>
+                        setPublicFacultyForm((p) => ({
+                          ...p,
+                          departmentLabel: e.target.value,
+                        }))
+                      }
+                      placeholder="Department label"
+                      className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                    />
+                    <ImageUploadPicker
+                      id="faculty-photo-upload"
+                      label="Faculty Portrait Photo"
+                      value={publicFacultyForm.imageUrl}
+                      folder="faculty"
+                      shape="circle"
+                      buttonLabel={
+                        publicFacultyForm.imageUrl
+                          ? 'Change Portrait Photo'
+                          : 'Upload Portrait Photo'
+                      }
+                      onChange={(url) =>
+                        setPublicFacultyForm((p) => ({ ...p, imageUrl: url }))
+                      }
+                      onUploaded={() =>
+                        showSuccess('Faculty portrait resized and ready to save.')
+                      }
+                      onError={showError}
+                    />
+                    <textarea
+                      rows={3}
+                      required
+                      value={publicFacultyForm.bio}
+                      onChange={(e) =>
+                        setPublicFacultyForm((p) => ({ ...p, bio: e.target.value }))
+                      }
+                      placeholder="Faculty bio & teaching approach *"
+                      className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                    />
+                    <button
+                      type="submit"
+                      disabled={contentBusy}
+                      className="w-full min-h-[40px] rounded-xl bg-[#081B4B] text-amber-300 text-xs font-bold cursor-pointer disabled:opacity-50"
+                    >
+                      {contentBusy
+                        ? 'Saving...'
+                        : editingFacultyId
+                          ? 'Update Faculty Profile'
+                          : 'Add Faculty Profile'}
+                    </button>
+                  </form>
+
+                  <div className="lg:col-span-7 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3">
+                    {faculty.map((member) => (
+                      <div
+                        key={member.id}
+                        className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-bold text-[#0B4F9F] dark:text-amber-400">
+                            {member.subject} · {member.departmentLabel}
+                          </p>
+                          <h4 className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                            {member.name}
+                          </h4>
+                          <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                            {member.role}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingFacultyId(member.id);
+                              setPublicFacultyForm({
+                                name: member.name,
+                                subject: member.subject,
+                                subjectKey: member.subjectKey,
+                                role: member.role,
+                                bio: member.bio,
+                                qualification: member.qualification,
+                                experience: member.experience,
+                                departmentLabel: member.departmentLabel,
+                                imageUrl: member.imageUrl,
+                                tagLabel: member.tagLabel || '',
+                                sortOrder: member.sortOrder,
+                              });
+                            }}
+                            aria-label={`Edit ${member.name}`}
+                            className="w-8 h-8 inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 cursor-pointer"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setConfirmTarget({
+                                kind: 'publicFaculty',
+                                id: member.id,
+                                label: member.name,
+                              })
+                            }
+                            aria-label={`Delete ${member.name}`}
+                            className="w-8 h-8 inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-rose-600 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {contentSubTab === 'programs' && (
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                  <form
+                    onSubmit={handleSaveProgram}
+                    className="lg:col-span-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3.5"
+                  >
+                    <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
+                      <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
+                        {editingProgramId
+                          ? 'Edit Academic Program'
+                          : 'Add Academic Program'}
+                      </h3>
+                      {editingProgramId && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingProgramId(null);
+                            setProgramForm(EMPTY_PROGRAM_FORM);
+                            setProgramTagsInput('');
+                          }}
+                          className="text-xs font-semibold text-slate-500 hover:underline cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-3 gap-3">
+                      <input
+                        type="text"
+                        value={programForm.indexLabel}
+                        onChange={(e) =>
+                          setProgramForm((p) => ({
+                            ...p,
+                            indexLabel: e.target.value,
+                          }))
+                        }
+                        placeholder="Index label (e.g., Pathway 01)"
+                        aria-label="Program index label"
+                        className="col-span-2 h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                      />
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        value={programForm.sortOrder}
+                        onChange={(e) =>
+                          setProgramForm((p) => ({
+                            ...p,
+                            sortOrder: Number(e.target.value),
+                          }))
+                        }
+                        placeholder="Order"
+                        aria-label="Program display order"
+                        className="h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                      />
+                    </div>
+                    <input
+                      type="text"
+                      required
+                      value={programForm.title}
+                      onChange={(e) =>
+                        setProgramForm((p) => ({ ...p, title: e.target.value }))
+                      }
+                      placeholder="Program title (e.g., Matriculation) *"
+                      aria-label="Program title"
+                      className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                    />
+                    <div className="grid grid-cols-2 gap-3">
+                      <input
+                        type="text"
+                        value={programForm.programChoice}
+                        onChange={(e) =>
+                          setProgramForm((p) => ({
+                            ...p,
+                            programChoice: e.target.value,
+                          }))
+                        }
+                        placeholder="Admissions inquiry option"
+                        aria-label="Admissions form choice"
+                        className="h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                      />
+                      <input
+                        type="text"
+                        value={programForm.ctaLabel}
+                        onChange={(e) =>
+                          setProgramForm((p) => ({
+                            ...p,
+                            ctaLabel: e.target.value,
+                          }))
+                        }
+                        placeholder="Button label"
+                        aria-label="Program button label"
+                        className="h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                      />
+                    </div>
+                    <input
+                      type="text"
+                      value={programTagsInput}
+                      onChange={(e) => setProgramTagsInput(e.target.value)}
+                      placeholder="Subject tags (comma-separated, e.g., Biology, Chemistry, Physics)"
+                      aria-label="Program tags"
+                      className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                    />
+                    <ImageUploadPicker
+                      id="program-image-upload"
+                      label="Pathway Cover Photo"
+                      value={programForm.imageUrl}
+                      folder="programs"
+                      shape="landscape"
+                      buttonLabel={
+                        programForm.imageUrl
+                          ? 'Change Pathway Photo'
+                          : 'Upload Pathway Photo'
+                      }
+                      onChange={(url) =>
+                        setProgramForm((p) => ({ ...p, imageUrl: url }))
+                      }
+                      onUploaded={() =>
+                        showSuccess('Program cover photo resized and ready.')
+                      }
+                      onError={showError}
+                    />
+                    <textarea
+                      rows={3}
+                      required
+                      value={programForm.description}
+                      onChange={(e) =>
+                        setProgramForm((p) => ({
+                          ...p,
+                          description: e.target.value,
+                        }))
+                      }
+                      placeholder="Program description *"
+                      aria-label="Program description"
+                      className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                    />
+                    <div className="flex items-center gap-2">
+                      <input
+                        id="program-featured"
+                        type="checkbox"
+                        checked={Boolean(programForm.featured)}
+                        onChange={(e) =>
+                          setProgramForm((p) => ({
+                            ...p,
+                            featured: e.target.checked,
+                          }))
+                        }
+                        className="w-4 h-4 accent-[#081B4B] cursor-pointer"
+                      />
+                      <label
+                        htmlFor="program-featured"
+                        className="text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer"
+                      >
+                        Highlight as featured pathway on Admissions page
+                      </label>
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={contentBusy}
+                      className="w-full min-h-[40px] rounded-xl bg-[#081B4B] text-amber-300 text-xs font-bold cursor-pointer disabled:opacity-50"
+                    >
+                      {contentBusy
+                        ? 'Saving...'
+                        : editingProgramId
+                          ? 'Update Program'
+                          : 'Add Program'}
+                    </button>
+                  </form>
+
+                  <div className="lg:col-span-7 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3">
+                    {programs.map((prog) => (
+                      <div
+                        key={prog.id}
+                        className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex items-center justify-between gap-3"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          {prog.imageUrl && (
+                            <img
+                              src={prog.imageUrl}
+                              alt={prog.title}
+                              className="w-14 h-10 rounded-lg object-cover shrink-0 border border-slate-200 dark:border-slate-700"
+                            />
+                          )}
+                          <div className="min-w-0">
+                            <p className="text-[11px] font-bold text-[#0B4F9F] dark:text-amber-400">
+                              {prog.indexLabel}
+                            </p>
+                            <h4 className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                              {prog.title}
+                            </h4>
+                            <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                              {prog.tags.join(' · ') || prog.ctaLabel}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingProgramId(prog.id);
+                              setProgramForm({
+                                indexLabel: prog.indexLabel,
+                                title: prog.title,
+                                description: prog.description,
+                                ctaLabel: prog.ctaLabel,
+                                programChoice: prog.programChoice,
+                                imageUrl: prog.imageUrl,
+                                tags: prog.tags,
+                                featured: Boolean(prog.featured),
+                                sortOrder: prog.sortOrder,
+                              });
+                              setProgramTagsInput(prog.tags.join(', '));
+                            }}
+                            aria-label={`Edit ${prog.title}`}
+                            className="w-8 h-8 inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 cursor-pointer"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setConfirmTarget({
+                                kind: 'program',
+                                id: prog.id,
+                                label: prog.title,
+                              })
+                            }
+                            aria-label={`Delete ${prog.title}`}
+                            className="w-8 h-8 inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-rose-600 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {contentSubTab === 'campusGallery' && (
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                  <form
+                    onSubmit={handleSaveGalleryItem}
+                    className="lg:col-span-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3.5"
+                  >
+                    <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
+                      <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
+                        {editingGalleryId
+                          ? 'Edit Campus Photo'
+                          : 'Add Campus Photo'}
+                      </h3>
+                      {editingGalleryId && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingGalleryId(null);
+                            setGalleryForm(EMPTY_GALLERY_FORM);
+                          }}
+                          className="text-xs font-semibold text-slate-500 hover:underline cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-3 gap-3">
+                      <input
+                        type="text"
+                        value={galleryForm.kicker}
+                        onChange={(e) =>
+                          setGalleryForm((p) => ({ ...p, kicker: e.target.value }))
+                        }
+                        placeholder="Kicker (e.g., 01 · Classrooms)"
+                        aria-label="Gallery kicker"
+                        className="col-span-2 h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                      />
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        value={galleryForm.sortOrder ?? 1}
+                        onChange={(e) =>
+                          setGalleryForm((p) => ({
+                            ...p,
+                            sortOrder: Number(e.target.value),
+                          }))
+                        }
+                        placeholder="Order"
+                        aria-label="Gallery sort order"
+                        className="h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                      />
+                    </div>
+                    <input
+                      type="text"
+                      required
+                      value={galleryForm.title}
+                      onChange={(e) =>
+                        setGalleryForm((p) => ({ ...p, title: e.target.value }))
+                      }
+                      placeholder="Card title (e.g., Science Laboratory) *"
+                      aria-label="Gallery title"
+                      className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                    />
+                    <input
+                      type="text"
+                      value={galleryForm.modalTitle}
+                      onChange={(e) =>
+                        setGalleryForm((p) => ({
+                          ...p,
+                          modalTitle: e.target.value,
+                        }))
+                      }
+                      placeholder="Full-screen lightbox caption (optional)"
+                      aria-label="Lightbox caption"
+                      className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                    />
+                    <ImageUploadPicker
+                      id="gallery-photo-upload"
+                      label="Campus Photograph *"
+                      value={galleryForm.imageUrl}
+                      folder="campus-gallery"
+                      shape="landscape"
+                      buttonLabel={
+                        galleryForm.imageUrl
+                          ? 'Change Campus Photo'
+                          : 'Upload Campus Photo'
+                      }
+                      onChange={(url) =>
+                        setGalleryForm((p) => ({ ...p, imageUrl: url }))
+                      }
+                      onUploaded={() =>
+                        showSuccess('Campus photograph resized and ready.')
+                      }
+                      onError={showError}
+                    />
+                    <button
+                      type="submit"
+                      disabled={contentBusy}
+                      className="w-full min-h-[40px] rounded-xl bg-[#081B4B] text-amber-300 text-xs font-bold cursor-pointer disabled:opacity-50"
+                    >
+                      {contentBusy
+                        ? 'Saving...'
+                        : editingGalleryId
+                          ? 'Update Campus Photo'
+                          : 'Add Campus Photo'}
+                    </button>
+                  </form>
+
+                  <div className="lg:col-span-7 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3">
+                    {campusGallery.map((item) => (
+                      <div
+                        key={item.id}
+                        className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex items-center justify-between gap-3"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          {item.imageUrl && (
+                            <img
+                              src={item.imageUrl}
+                              alt={item.title}
+                              className="w-16 h-11 rounded-lg object-cover shrink-0 border border-slate-200 dark:border-slate-700"
+                            />
+                          )}
+                          <div className="min-w-0">
+                            <p className="text-[11px] font-bold text-[#0B4F9F] dark:text-amber-400">
+                              {item.kicker}
+                            </p>
+                            <h4 className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                              {item.title}
+                            </h4>
+                            <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                              {item.modalTitle}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingGalleryId(item.id);
+                              setGalleryForm({
+                                kicker: item.kicker,
+                                title: item.title,
+                                modalTitle: item.modalTitle,
+                                imageUrl: item.imageUrl,
+                                sortOrder: item.sortOrder ?? 1,
+                              });
+                            }}
+                            aria-label={`Edit ${item.title}`}
+                            className="w-8 h-8 inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 cursor-pointer"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setConfirmTarget({
+                                kind: 'campusGallery',
+                                id: item.id,
+                                label: item.title,
+                              })
+                            }
+                            aria-label={`Delete ${item.title}`}
+                            className="w-8 h-8 inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-rose-600 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {contentSubTab === 'facilities' && (
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                  <form
+                    onSubmit={handleSaveFacility}
+                    className="lg:col-span-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3.5"
+                  >
+                    <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
+                      <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
+                        {editingFacilityId
+                          ? 'Edit Campus Facility'
+                          : 'Add Campus Facility'}
+                      </h3>
+                      {editingFacilityId && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingFacilityId(null);
+                            setFacilityForm(EMPTY_FACILITY_FORM);
+                          }}
+                          className="text-xs font-semibold text-slate-500 hover:underline cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-3 gap-3">
+                      <select
+                        value={facilityForm.icon}
+                        onChange={(e) =>
+                          setFacilityForm((p) => ({ ...p, icon: e.target.value }))
+                        }
+                        aria-label="Facility icon"
+                        className="col-span-2 h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                      >
+                        {FACILITY_ICON_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        value={facilityForm.sortOrder ?? 1}
+                        onChange={(e) =>
+                          setFacilityForm((p) => ({
+                            ...p,
+                            sortOrder: Number(e.target.value),
+                          }))
+                        }
+                        placeholder="Order"
+                        aria-label="Facility sort order"
+                        className="h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                      />
+                    </div>
+                    <input
+                      type="text"
+                      required
+                      value={facilityForm.title}
+                      onChange={(e) =>
+                        setFacilityForm((p) => ({ ...p, title: e.target.value }))
+                      }
+                      placeholder="Facility title (e.g., Science Facilities) *"
+                      aria-label="Facility title"
+                      className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                    />
+                    <textarea
+                      rows={3}
+                      required
+                      value={facilityForm.description}
+                      onChange={(e) =>
+                        setFacilityForm((p) => ({
+                          ...p,
+                          description: e.target.value,
+                        }))
+                      }
+                      placeholder="Short facility description *"
+                      aria-label="Facility description"
+                      className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                    />
+                    <button
+                      type="submit"
+                      disabled={contentBusy}
+                      className="w-full min-h-[40px] rounded-xl bg-[#081B4B] text-amber-300 text-xs font-bold cursor-pointer disabled:opacity-50"
+                    >
+                      {contentBusy
+                        ? 'Saving...'
+                        : editingFacilityId
+                          ? 'Update Facility'
+                          : 'Add Facility'}
+                    </button>
+                  </form>
+
+                  <div className="lg:col-span-7 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3">
+                    {facilities.map((fac) => (
+                      <div
+                        key={fac.id}
+                        className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-bold text-[#0B4F9F] dark:text-amber-400">
+                            Icon: {fac.icon}
+                          </p>
+                          <h4 className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                            {fac.title}
+                          </h4>
+                          <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                            {fac.description}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingFacilityId(fac.id);
+                              setFacilityForm({
+                                icon: fac.icon,
+                                title: fac.title,
+                                description: fac.description,
+                                sortOrder: fac.sortOrder ?? 1,
+                              });
+                            }}
+                            aria-label={`Edit ${fac.title}`}
+                            className="w-8 h-8 inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 cursor-pointer"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setConfirmTarget({
+                                kind: 'facility',
+                                id: fac.id,
+                                label: fac.title,
+                              })
+                            }
+                            aria-label={`Delete ${fac.title}`}
+                            className="w-8 h-8 inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-rose-600 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {contentSubTab === 'boardResults' && (
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                  <form
+                    onSubmit={handleSaveBoardResult}
+                    className="lg:col-span-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3.5"
+                  >
+                    <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
+                      <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
+                        {editingBoardResultId ? 'Edit Board Result' : 'Add Board Result'}
+                      </h3>
+                      {editingBoardResultId && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingBoardResultId(null);
+                            setBoardResultForm(EMPTY_BOARD_RESULT);
+                          }}
+                          className="text-xs font-semibold text-slate-500 hover:underline cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      )}
+                    </div>
+                    <input
+                      type="text"
+                      required
+                      value={boardResultForm.studentLabel}
+                      onChange={(e) =>
+                        setBoardResultForm((p) => ({
+                          ...p,
+                          studentLabel: e.target.value,
+                        }))
+                      }
+                      placeholder="Student full name or label *"
+                      className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                    />
+                    <div className="grid grid-cols-2 gap-3">
+                      <select
+                        value={boardResultForm.classLevel}
+                        onChange={(e) =>
+                          setBoardResultForm((p) => ({
+                            ...p,
+                            classLevel: e.target.value as BoardResultEntry['classLevel'],
+                          }))
+                        }
+                        className="h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                      >
+                        <option value="9th">9th</option>
+                        <option value="10th">10th</option>
+                        <option value="11th">11th</option>
+                        <option value="12th">12th</option>
+                      </select>
+                      <input
+                        type="text"
+                        required
+                        value={boardResultForm.year}
+                        onChange={(e) =>
+                          setBoardResultForm((p) => ({ ...p, year: e.target.value }))
+                        }
+                        placeholder="Year (e.g., 2026)"
+                        className="h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                      />
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <input
+                        type="text"
+                        required
+                        value={boardResultForm.board}
+                        onChange={(e) =>
+                          setBoardResultForm((p) => ({ ...p, board: e.target.value }))
+                        }
+                        placeholder="Board (e.g., BISE Sahiwal)"
+                        className="h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                      />
+                      <input
+                        type="text"
+                        required
+                        value={boardResultForm.marks}
+                        onChange={(e) =>
+                          setBoardResultForm((p) => ({ ...p, marks: e.target.value }))
+                        }
+                        placeholder="Marks (e.g., 1085 / 1100)"
+                        className="h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                      />
+                    </div>
+                    <input
+                      type="text"
+                      required
+                      value={boardResultForm.recognition}
+                      onChange={(e) =>
+                        setBoardResultForm((p) => ({
+                          ...p,
+                          recognition: e.target.value,
+                        }))
+                      }
+                      placeholder="Recognition (e.g., 1st Position)"
+                      className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                    />
+                    <button
+                      type="submit"
+                      disabled={contentBusy}
+                      className="w-full min-h-[40px] rounded-xl bg-[#081B4B] text-amber-300 text-xs font-bold cursor-pointer disabled:opacity-50"
+                    >
+                      {contentBusy
+                        ? 'Saving...'
+                        : editingBoardResultId
+                          ? 'Update Result Row'
+                          : 'Add Result Row'}
+                    </button>
+                  </form>
+
+                  <div className="lg:col-span-7 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3">
+                    {boardResults.map((row) => (
+                      <div
+                        key={row.id}
+                        className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-bold text-amber-600 dark:text-amber-400">
+                            {row.classLevel} · {row.year} · {row.marks}
+                          </p>
+                          <h4 className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                            {row.studentLabel}
+                          </h4>
+                          <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                            {row.board} · {row.recognition}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingBoardResultId(row.id);
+                              setBoardResultForm({
+                                studentLabel: row.studentLabel,
+                                classLevel: row.classLevel,
+                                board: row.board,
+                                marks: row.marks,
+                                year: row.year,
+                                recognition: row.recognition,
+                                sortOrder: row.sortOrder,
+                              });
+                            }}
+                            aria-label={`Edit ${row.studentLabel}`}
+                            className="w-8 h-8 inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 cursor-pointer"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setConfirmTarget({
+                                kind: 'boardResult',
+                                id: row.id,
+                                label: row.studentLabel,
+                              })
+                            }
+                            aria-label={`Delete ${row.studentLabel}`}
+                            className="w-8 h-8 inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-rose-600 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {contentSubTab === 'entrySpotlights' && (
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                  <form
+                    onSubmit={handleSaveSpotlight}
+                    className="lg:col-span-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3.5"
+                  >
+                    <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
+                      <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
+                        {editingSpotlightId
+                          ? 'Edit Entry Spotlight'
+                          : 'Add Entry Spotlight'}
+                      </h3>
+                      {editingSpotlightId && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingSpotlightId(null);
+                            setSpotlightForm(EMPTY_SPOTLIGHT_FORM);
+                          }}
+                          className="text-xs font-semibold text-slate-500 hover:underline cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-3 gap-3">
+                      <input
+                        type="text"
+                        value={spotlightForm.pathwayBadge}
+                        onChange={(e) =>
+                          setSpotlightForm((p) => ({
+                            ...p,
+                            pathwayBadge: e.target.value,
+                          }))
+                        }
+                        placeholder="Pathway 01 · Medical"
+                        aria-label="Spotlight pathway badge"
+                        className="col-span-2 h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                      />
+                      <select
+                        value={spotlightForm.examTag}
+                        onChange={(e) =>
+                          setSpotlightForm((p) => ({
+                            ...p,
+                            examTag: e.target.value,
+                          }))
+                        }
+                        aria-label="Exam tag"
+                        className="h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                      >
+                        <option value="MDCAT">MDCAT</option>
+                        <option value="ECAT">ECAT</option>
+                      </select>
+                    </div>
+                    <input
+                      type="text"
+                      value={spotlightForm.kicker}
+                      onChange={(e) =>
+                        setSpotlightForm((p) => ({ ...p, kicker: e.target.value }))
+                      }
+                      placeholder="Kicker (e.g., Curiosity · Care · Commitment)"
+                      aria-label="Spotlight kicker"
+                      className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                    />
+                    <input
+                      type="text"
+                      required
+                      value={spotlightForm.headline}
+                      onChange={(e) =>
+                        setSpotlightForm((p) => ({
+                          ...p,
+                          headline: e.target.value,
+                        }))
+                      }
+                      placeholder="Headline (e.g., Future medical professionals.) *"
+                      aria-label="Spotlight headline"
+                      className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                    />
+                    <textarea
+                      rows={3}
+                      required
+                      value={spotlightForm.description}
+                      onChange={(e) =>
+                        setSpotlightForm((p) => ({
+                          ...p,
+                          description: e.target.value,
+                        }))
+                      }
+                      placeholder="Entry-test spotlight milestones & description *"
+                      aria-label="Spotlight description"
+                      className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                    />
+                    <div className="grid grid-cols-2 gap-3">
+                      <input
+                        type="text"
+                        value={spotlightForm.footerLabel}
+                        onChange={(e) =>
+                          setSpotlightForm((p) => ({
+                            ...p,
+                            footerLabel: e.target.value,
+                          }))
+                        }
+                        placeholder="Footer label"
+                        aria-label="Spotlight footer label"
+                        className="h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                      />
+                      <input
+                        type="text"
+                        value={spotlightForm.ctaLabel}
+                        onChange={(e) =>
+                          setSpotlightForm((p) => ({
+                            ...p,
+                            ctaLabel: e.target.value,
+                          }))
+                        }
+                        placeholder="CTA link text"
+                        aria-label="Spotlight CTA label"
+                        className="h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={contentBusy}
+                      className="w-full min-h-[40px] rounded-xl bg-[#081B4B] text-amber-300 text-xs font-bold cursor-pointer disabled:opacity-50"
+                    >
+                      {contentBusy
+                        ? 'Saving...'
+                        : editingSpotlightId
+                          ? 'Update Spotlight'
+                          : 'Add Spotlight'}
+                    </button>
+                  </form>
+
+                  <div className="lg:col-span-7 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3">
+                    {entrySpotlights.map((spot) => (
+                      <div
+                        key={spot.id}
+                        className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-bold text-[#0B4F9F] dark:text-amber-400">
+                            {spot.examTag} · {spot.pathwayBadge}
+                          </p>
+                          <h4 className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                            {spot.headline}
+                          </h4>
+                          <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                            {spot.description}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingSpotlightId(spot.id);
+                              setSpotlightForm({
+                                pathwayBadge: spot.pathwayBadge,
+                                examTag: spot.examTag,
+                                kicker: spot.kicker,
+                                headline: spot.headline,
+                                description: spot.description,
+                                footerLabel: spot.footerLabel,
+                                ctaLabel: spot.ctaLabel,
+                                sortOrder: spot.sortOrder,
+                              });
+                            }}
+                            aria-label={`Edit ${spot.headline}`}
+                            className="w-8 h-8 inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 cursor-pointer"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setConfirmTarget({
+                                kind: 'entrySpotlight',
+                                id: spot.id,
+                                label: spot.headline,
+                              })
+                            }
+                            aria-label={`Delete ${spot.headline}`}
+                            className="w-8 h-8 inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-rose-600 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {contentSubTab === 'testimonials' && (
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                  <form
+                    onSubmit={handleSaveTestimonial}
+                    className="lg:col-span-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3.5"
+                  >
+                    <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
+                      <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
+                        {editingTestimonialId ? 'Edit Student Story' : 'Add Student Story'}
+                      </h3>
+                      {editingTestimonialId && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingTestimonialId(null);
+                            setTestimonialForm(EMPTY_TESTIMONIAL);
+                          }}
+                          className="text-xs font-semibold text-slate-500 hover:underline cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      )}
+                    </div>
+                    <input
+                      type="text"
+                      required
+                      value={testimonialForm.headline}
+                      onChange={(e) =>
+                        setTestimonialForm((p) => ({ ...p, headline: e.target.value }))
+                      }
+                      placeholder="Headline *"
+                      className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                    />
+                    <input
+                      type="text"
+                      required
+                      value={testimonialForm.attributionLabel}
+                      onChange={(e) =>
+                        setTestimonialForm((p) => ({
+                          ...p,
+                          attributionLabel: e.target.value,
+                        }))
+                      }
+                      placeholder="Attribution (e.g., F.Sc Student · ISA) *"
+                      className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                    />
+                    <textarea
+                      rows={3}
+                      required
+                      value={testimonialForm.quote}
+                      onChange={(e) =>
+                        setTestimonialForm((p) => ({ ...p, quote: e.target.value }))
+                      }
+                      placeholder="Student quote *"
+                      className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                    />
+                    <textarea
+                      rows={2}
+                      value={testimonialForm.summary || ''}
+                      onChange={(e) =>
+                        setTestimonialForm((p) => ({ ...p, summary: e.target.value }))
+                      }
+                      placeholder="Story summary (optional)"
+                      className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                    />
+                    <ImageUploadPicker
+                      id="story-photo-upload"
+                      label="Student Story Photo (Optional)"
+                      value={testimonialForm.imageUrl || ''}
+                      folder="stories"
+                      shape="circle"
+                      buttonLabel={
+                        testimonialForm.imageUrl
+                          ? 'Change Story Photo'
+                          : 'Upload Story Photo'
+                      }
+                      onChange={(url) =>
+                        setTestimonialForm((p) => ({ ...p, imageUrl: url }))
+                      }
+                      onUploaded={() =>
+                        showSuccess('Story photo resized and ready.')
+                      }
+                      onError={showError}
+                    />
+                    <div className="flex items-center gap-2">
+                      <input
+                        id="story-featured-home"
+                        type="checkbox"
+                        checked={Boolean(testimonialForm.featuredOnHome)}
+                        onChange={(e) =>
+                          setTestimonialForm((p) => ({
+                            ...p,
+                            featuredOnHome: e.target.checked,
+                          }))
+                        }
+                        className="w-4 h-4 accent-[#081B4B] cursor-pointer"
+                      />
+                      <label
+                        htmlFor="story-featured-home"
+                        className="text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer"
+                      >
+                        Display on Homepage Voices section
+                      </label>
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={contentBusy}
+                      className="w-full min-h-[40px] rounded-xl bg-[#081B4B] text-amber-300 text-xs font-bold cursor-pointer disabled:opacity-50"
+                    >
+                      {contentBusy
+                        ? 'Saving...'
+                        : editingTestimonialId
+                          ? 'Update Story'
+                          : 'Add Story'}
+                    </button>
+                  </form>
+
+                  <div className="lg:col-span-7 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3">
+                    {testimonials.map((t) => (
+                      <div
+                        key={t.id}
+                        className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex items-start justify-between gap-3"
+                      >
+                        <div className="min-w-0">
+                          <h4 className="text-sm font-bold text-slate-900 dark:text-white">
+                            {t.headline}
+                          </h4>
+                          <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 line-clamp-2">
+                            “{t.quote}”
+                          </p>
+                          <p className="text-[11px] text-slate-500 mt-1">
+                            {t.attributionLabel}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingTestimonialId(t.id);
+                              setTestimonialForm({
+                                headline: t.headline,
+                                quote: t.quote,
+                                attributionLabel: t.attributionLabel,
+                                summary: t.summary || '',
+                                avatarInitial: t.avatarInitial || 'S',
+                                imageUrl: t.imageUrl || '',
+                                featuredOnHome: Boolean(t.featuredOnHome),
+                                contextLabel: t.contextLabel || '',
+                                sortOrder: t.sortOrder,
+                              });
+                            }}
+                            aria-label={`Edit ${t.headline}`}
+                            className="w-8 h-8 inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 cursor-pointer"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setConfirmTarget({
+                                kind: 'testimonial',
+                                id: t.id,
+                                label: t.headline,
+                              })
+                            }
+                            aria-label={`Delete ${t.headline}`}
+                            className="w-8 h-8 inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-rose-600 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {contentSubTab === 'faqs' && (
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                  <form
+                    onSubmit={handleSaveFaq}
+                    className="lg:col-span-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3.5"
+                  >
+                    <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
+                      <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
+                        {editingFaqId ? 'Edit Admission FAQ' : 'Add Admission FAQ'}
+                      </h3>
+                      {editingFaqId && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingFaqId(null);
+                            setFaqForm(EMPTY_FAQ);
+                          }}
+                          className="text-xs font-semibold text-slate-500 hover:underline cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      )}
+                    </div>
+                    <input
+                      type="text"
+                      required
+                      value={faqForm.question}
+                      onChange={(e) =>
+                        setFaqForm((p) => ({ ...p, question: e.target.value }))
+                      }
+                      placeholder="Question *"
+                      className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                    />
+                    <textarea
+                      rows={4}
+                      required
+                      value={faqForm.answer}
+                      onChange={(e) =>
+                        setFaqForm((p) => ({ ...p, answer: e.target.value }))
+                      }
+                      placeholder="Answer *"
+                      className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                    />
+                    <button
+                      type="submit"
+                      disabled={contentBusy}
+                      className="w-full min-h-[40px] rounded-xl bg-[#081B4B] text-amber-300 text-xs font-bold cursor-pointer disabled:opacity-50"
+                    >
+                      {contentBusy
+                        ? 'Saving...'
+                        : editingFaqId
+                          ? 'Update FAQ'
+                          : 'Add FAQ'}
+                    </button>
+                  </form>
+
+                  <div className="lg:col-span-7 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3">
+                    {faqs.map((faq) => (
+                      <div
+                        key={faq.id}
+                        className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex items-start justify-between gap-3"
+                      >
+                        <div className="min-w-0">
+                          <h4 className="text-sm font-bold text-slate-900 dark:text-white">
+                            {faq.question}
+                          </h4>
+                          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 line-clamp-2">
+                            {faq.answer}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingFaqId(faq.id);
+                              setFaqForm({
+                                question: faq.question,
+                                answer: faq.answer,
+                                sortOrder: faq.sortOrder,
+                              });
+                            }}
+                            aria-label={`Edit ${faq.question}`}
+                            className="w-8 h-8 inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 cursor-pointer"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setConfirmTarget({
+                                kind: 'faq',
+                                id: faq.id,
+                                label: faq.question,
+                              })
+                            }
+                            aria-label={`Delete ${faq.question}`}
+                            className="w-8 h-8 inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-rose-600 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           {activeTab === 'settings' && (
             <form
               onSubmit={handleSaveSettings}
@@ -1468,56 +3797,158 @@ export function TeacherDashboard({
             >
               <div className="pb-3 border-b border-slate-100 dark:border-slate-800">
                 <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
-                  Announcement Ticker, Campus Contact &amp; Map Settings
+                  Academy Branding, Hero Stats, Campus Contact &amp; Map Settings
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                  Updates reflect immediately on the top announcement bar, WhatsApp inquiry links, and campus map.
+                  Updates reflect immediately across the 5-page header, footer, WhatsApp admission handoff, and Campus Map.
                 </p>
               </div>
 
-              <div className="flex items-center justify-between gap-4 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+              <ImageUploadPicker
+                id="settings-logo-upload"
+                label="Academy Crest / Logo (Optional Custom Override)"
+                value={settingsForm.logoUrl || ''}
+                folder="branding"
+                shape="circle"
+                helperText="Upload a square PNG, WEBP, or JPG emblem. Leave empty to keep the official built-in ISA crest across all pages."
+                buttonLabel={
+                  settingsForm.logoUrl
+                    ? 'Change Academy Logo'
+                    : 'Upload Custom Logo'
+                }
+                onChange={(url) =>
+                  setSettingsForm((p) => ({ ...p, logoUrl: url }))
+                }
+                onUploaded={() =>
+                  showSuccess('Custom academy logo resized and ready to save.')
+                }
+                onError={showError}
+              />
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
-                  <p className="text-sm font-semibold text-slate-900 dark:text-white">
-                    Show Top Announcement Bar
-                  </p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Toggle visibility of the admission notice banner for visitors.
-                  </p>
+                  <label
+                    htmlFor="settings-academy-name"
+                    className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
+                  >
+                    Academy Name
+                  </label>
+                  <input
+                    id="settings-academy-name"
+                    type="text"
+                    maxLength={100}
+                    value={settingsForm.academyName || ''}
+                    onChange={(e) =>
+                      setSettingsForm((p) => ({ ...p, academyName: e.target.value }))
+                    }
+                    placeholder="Iqbal Science Academy"
+                    className="w-full h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                  />
                 </div>
-                <input
-                  id="settings-announcement-active"
-                  type="checkbox"
-                  checked={settingsForm.announcementActive}
-                  onChange={(e) =>
-                    setSettingsForm((p) => ({
-                      ...p,
-                      announcementActive: e.target.checked,
-                    }))
-                  }
-                  className="w-5 h-5 accent-[#081B4B] cursor-pointer"
-                />
+                <div>
+                  <label
+                    htmlFor="settings-tagline"
+                    className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
+                  >
+                    Institutional Tagline
+                  </label>
+                  <input
+                    id="settings-tagline"
+                    type="text"
+                    maxLength={80}
+                    value={settingsForm.tagline || ''}
+                    onChange={(e) =>
+                      setSettingsForm((p) => ({ ...p, tagline: e.target.value }))
+                    }
+                    placeholder="Knowledge is Power"
+                    className="w-full h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="settings-email"
+                    className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
+                  >
+                    Admissions Email
+                  </label>
+                  <input
+                    id="settings-email"
+                    type="email"
+                    maxLength={120}
+                    value={settingsForm.admissionsEmail || ''}
+                    onChange={(e) =>
+                      setSettingsForm((p) => ({
+                        ...p,
+                        admissionsEmail: e.target.value,
+                      }))
+                    }
+                    placeholder="admissions@iqbalacademy.pk"
+                    className="w-full h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                  />
+                </div>
               </div>
 
-              <div>
-                <label
-                  htmlFor="settings-announcement"
-                  className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
-                >
-                  Announcement Banner Text
-                </label>
-                <input
-                  id="settings-announcement"
-                  type="text"
-                  maxLength={280}
-                  value={settingsForm.announcementText}
-                  onChange={(e) =>
-                    setSettingsForm((p) => ({
-                      ...p,
-                      announcementText: e.target.value,
-                    }))
-                  }
-                  className="w-full h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
-                />
+              <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-3">
+                <div className="flex items-center justify-between gap-4">
+                  <div>
+                    <p className="text-sm font-semibold text-slate-900 dark:text-white">
+                      Publish Verified Hero Statistics on Homepage
+                    </p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Only checked when custom homepage hero metric tiles should override defaults.
+                    </p>
+                  </div>
+                  <input
+                    id="settings-hero-stats-approved"
+                    type="checkbox"
+                    checked={Boolean(settingsForm.heroStatsApproved)}
+                    onChange={(e) =>
+                      setSettingsForm((p) => ({
+                        ...p,
+                        heroStatsApproved: e.target.checked,
+                      }))
+                    }
+                    className="w-5 h-5 accent-[#081B4B] cursor-pointer"
+                  />
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {(settingsForm.heroStats ?? DEFAULT_HERO_STATS_SLOTS).map((stat, idx) => (
+                    <div key={idx} className="grid grid-cols-3 gap-2">
+                      <input
+                        type="text"
+                        maxLength={24}
+                        value={stat.value}
+                        onChange={(e) =>
+                          setSettingsForm((p) => {
+                            const next = [
+                              ...(p.heroStats ?? DEFAULT_HERO_STATS_SLOTS),
+                            ];
+                            next[idx] = { ...next[idx], value: e.target.value };
+                            return { ...p, heroStats: next };
+                          })
+                        }
+                        placeholder="Value"
+                        className="h-9 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white"
+                      />
+                      <input
+                        type="text"
+                        maxLength={60}
+                        value={stat.label}
+                        onChange={(e) =>
+                          setSettingsForm((p) => {
+                            const next = [
+                              ...(p.heroStats ?? DEFAULT_HERO_STATS_SLOTS),
+                            ];
+                            next[idx] = { ...next[idx], label: e.target.value };
+                            return { ...p, heroStats: next };
+                          })
+                        }
+                        placeholder="Stat label"
+                        className="col-span-2 h-9 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white"
+                      />
+                    </div>
+                  ))}
+                </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1568,28 +3999,53 @@ export function TeacherDashboard({
                 </div>
               </div>
 
-              <div>
-                <label
-                  htmlFor="settings-whatsapp"
-                  className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
-                >
-                  WhatsApp Contact Number (with country code)
-                </label>
-                <input
-                  id="settings-whatsapp"
-                  type="text"
-                  required
-                  maxLength={24}
-                  value={settingsForm.whatsappNumber}
-                  onChange={(e) =>
-                    setSettingsForm((p) => ({
-                      ...p,
-                      whatsappNumber: e.target.value,
-                    }))
-                  }
-                  placeholder="+92 300 6984120"
-                  className="w-full h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label
+                    htmlFor="settings-phone"
+                    className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
+                  >
+                    Public Contact Phone Number
+                  </label>
+                  <input
+                    id="settings-phone"
+                    type="text"
+                    maxLength={40}
+                    value={settingsForm.phoneNumber || ''}
+                    onChange={(e) =>
+                      setSettingsForm((p) => ({
+                        ...p,
+                        phoneNumber: e.target.value,
+                      }))
+                    }
+                    placeholder="+92 300 6984120"
+                    className="w-full h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="settings-whatsapp"
+                    className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
+                  >
+                    WhatsApp Contact Number (with country code)
+                  </label>
+                  <input
+                    id="settings-whatsapp"
+                    type="text"
+                    required
+                    maxLength={24}
+                    value={settingsForm.whatsappNumber}
+                    onChange={(e) =>
+                      setSettingsForm((p) => ({
+                        ...p,
+                        whatsappNumber: e.target.value,
+                      }))
+                    }
+                    placeholder="+92 300 6984120"
+                    className="w-full h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                  />
+                </div>
               </div>
 
               <div>
@@ -1793,7 +4249,29 @@ export function TeacherDashboard({
 
       <ConfirmModal
         open={Boolean(confirmTarget)}
-        title={`Delete ${confirmTarget?.kind === 'teacher' ? 'Faculty Access' : confirmTarget?.kind === 'achiever' ? 'Achiever Card' : 'Study Note'}?`}
+        title={`Delete ${
+          confirmTarget?.kind === 'teacher'
+            ? 'Faculty Access'
+            : confirmTarget?.kind === 'achiever'
+              ? 'Achiever Card'
+              : confirmTarget?.kind === 'publicFaculty'
+                ? 'Faculty Profile'
+                : confirmTarget?.kind === 'program'
+                  ? 'Academic Program'
+                  : confirmTarget?.kind === 'campusGallery'
+                    ? 'Campus Photo'
+                    : confirmTarget?.kind === 'facility'
+                      ? 'Campus Facility'
+                      : confirmTarget?.kind === 'boardResult'
+                        ? 'Board Result'
+                        : confirmTarget?.kind === 'entrySpotlight'
+                          ? 'Entry Spotlight'
+                          : confirmTarget?.kind === 'testimonial'
+                            ? 'Student Story'
+                            : confirmTarget?.kind === 'faq'
+                              ? 'Admission FAQ'
+                              : 'Study Note'
+        }?`}
         description={`Are you sure you want to permanently remove "${confirmTarget?.label}"? This immediately updates the public portal.`}
         confirmLabel="Confirm Delete"
         busy={deleteBusy}

@@ -1,20 +1,606 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Iqbal Science Academy — Structured Science Study Notes</title>
-    <meta name="description" content="Explore structured Physics, Chemistry, Biology, Mathematics, and Computer Science study notes for 9th, 10th, FSc, and Entry Test preparation at Iqbal Science Academy, Okara." />
-    <meta property="og:title" content="Iqbal Science Academy — Structured Science Study Notes" />
-    <meta property="og:description" content="Free board and entry test study notes, formula sheets, top achievers spotlight, and teacher portal for Iqbal Science Academy." />
-    <meta property="og:type" content="website" />
-    <meta name="twitter:card" content="summary_large_image" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=IBM+Plex+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  </head>
-  <body class="bg-[#F1F5F9] text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased selection:bg-amber-500/25 selection:text-[#081B4B] dark:selection:text-amber-300">
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
-  </body>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#071528">
+  <meta name="description" content="Iqbal Science Academy, Okara — building strong foundations, ambitious minds and pathways to academic excellence.">
+  <title>Iqbal Science Academy | Knowledge is Power</title>
+  <link rel="icon" type="image/png" href="logo.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500;1,600&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            isa: {
+              ink: '#071528', navy: '#0B2343', blue: '#075BAA', azure: '#4CA2F5',
+              red: '#D92C38', gold: '#E5B84F', ivory: '#F5F1E8', emerald: '#36B58B'
+            }
+          },
+          fontFamily: {
+            sans: ['Manrope', 'sans-serif'],
+            display: ['Playfair Display', 'serif'],
+            mono: ['DM Mono', 'monospace']
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    :root {
+      --ink: #071528;
+      --navy: #0B2343;
+      --navy-2: #102E55;
+      --blue: #075BAA;
+      --azure: #4CA2F5;
+      --red: #D92C38;
+      --gold: #E5B84F;
+      --ivory: #F5F1E8;
+      --paper: #FCFAF5;
+      --muted: #A9B8CB;
+      --line: rgba(214, 229, 247, .15);
+      --serif: 'Playfair Display', Georgia, serif;
+      --sans: 'Manrope', Arial, sans-serif;
+      --mono: 'DM Mono', monospace;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; scroll-padding-top: 92px; }
+    body { margin: 0; background: var(--ink); color: #F8F7F3; font-family: var(--sans); -webkit-font-smoothing: antialiased; }
+    body::selection { background: var(--gold); color: var(--ink); }
+    a { color: inherit; text-decoration: none; }
+    button { font: inherit; }
+    img { display: block; max-width: 100%; }
+    .container-wide { width: min(1220px, calc(100% - 64px)); margin-inline: auto; }
+    .eyebrow { display: inline-flex; align-items: center; gap: 11px; color: var(--gold); font: 500 10px var(--mono); letter-spacing: .2em; text-transform: uppercase; }
+    .eyebrow::before { content: ''; width: 28px; height: 1px; background: currentColor; opacity: .9; }
+    .section-kicker { color: #A3B5C9; font: 500 10px var(--mono); letter-spacing: .19em; text-transform: uppercase; }
+    .section-title { margin: 18px 0 0; font: 500 clamp(2.6rem, 5.5vw, 5.2rem)/.99 var(--serif); letter-spacing: -.045em; }
+    .section-title em { color: var(--gold); font-weight: 500; }
+    .section-copy { color: #AEBBCD; font-size: 14px; line-height: 1.95; }
+    .gold-rule { width: 58px; height: 2px; background: linear-gradient(90deg, var(--gold), transparent); }
+    .site-header { position: fixed; z-index: 50; inset: 0 0 auto; height: 86px; border-bottom: 1px solid rgba(255,255,255,.075); background: rgba(7,21,40,.78); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); transition: height .3s, background .3s, box-shadow .3s; }
+    .site-header.scrolled { height: 74px; background: rgba(7,21,40,.94); box-shadow: 0 12px 35px rgba(0,0,0,.18); }
+    .nav-inner { height: 100%; display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+    .brand { display: flex; align-items: center; gap: 12px; min-width: 220px; }
+    .brand img { width: 48px; height: 48px; object-fit: contain; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgba(229,184,79,.45), 0 0 25px rgba(76,162,245,.2); }
+    .brand-copy { display: flex; flex-direction: column; gap: 3px; }
+    .brand-copy strong { font: 700 12px var(--sans); letter-spacing: .11em; text-transform: uppercase; }
+    .brand-copy span { color: #A8B7C8; font: 9px var(--mono); letter-spacing: .13em; text-transform: uppercase; }
+    .nav-links { display: flex; align-items: center; gap: clamp(17px, 2.35vw, 34px); }
+    .nav-links a { position: relative; color: #C6D0DB; font-size: 10px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; transition: color .25s; }
+    .nav-links a::after { content: ''; position: absolute; left: 0; right: 100%; bottom: -9px; height: 1px; background: var(--gold); transition: right .25s; }
+    .nav-links a:hover, .nav-links a.active { color: #fff; }
+    .nav-links a:hover::after, .nav-links a.active::after { right: 0; }
+    .nav-cta { display: inline-flex; align-items: center; gap: 12px; padding: 13px 17px; border: 1px solid rgba(229,184,79,.6); color: var(--gold); font-size: 9px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; transition: .3s; white-space: nowrap; }
+    .nav-cta:hover { color: var(--ink); background: var(--gold); box-shadow: 0 0 30px rgba(229,184,79,.22); }
+    .nav-cta i { width: 14px; height: 14px; }
+    .menu-toggle { display: none; width: 46px; height: 46px; align-items: center; justify-content: center; border: 1px solid var(--line); background: transparent; color: white; }
+    .mobile-menu { display: none; position: absolute; top: 100%; left: 0; right: 0; padding: 10px 24px 24px; background: rgba(7,21,40,.98); border-bottom: 1px solid var(--line); }
+    .mobile-menu.open { display: grid; }
+    .mobile-menu a { padding: 15px 4px; border-bottom: 1px solid rgba(255,255,255,.08); color: #D7E0EA; font-size: 11px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+
+    /* Hero */
+    .hero { position: relative; min-height: 850px; min-height: min(920px, 100svh); display: flex; align-items: center; overflow: hidden; padding: 142px 0 92px; isolation: isolate; background: radial-gradient(ellipse at 73% 44%, rgba(7,91,170,.22), transparent 35%), radial-gradient(ellipse at 15% 80%, rgba(217,44,56,.08), transparent 33%), linear-gradient(115deg, #071528 0%, #091D37 55%, #0B2547 100%); }
+    .hero::before { content: ''; position: absolute; z-index: -1; inset: 0; opacity: .25; background-image: linear-gradient(rgba(190,213,239,.06) 1px, transparent 1px), linear-gradient(90deg, rgba(190,213,239,.06) 1px, transparent 1px); background-size: 76px 76px; mask-image: linear-gradient(90deg, transparent, black 35%, black 80%, transparent); }
+    .hero::after { content: ''; position: absolute; z-index: -1; width: 650px; height: 650px; right: -170px; top: 90px; border-radius: 50%; border: 1px solid rgba(125,181,237,.09); box-shadow: 0 0 0 58px rgba(125,181,237,.018), 0 0 0 118px rgba(125,181,237,.014), 0 0 100px rgba(33,117,201,.1); }
+    .hero-grid { display: grid; grid-template-columns: minmax(0, 1.03fr) minmax(390px, .97fr); align-items: center; gap: 50px; position: relative; }
+    .hero-copy { position: relative; z-index: 3; max-width: 650px; }
+    .hero-overline { display: inline-flex; align-items: center; gap: 12px; padding: 8px 13px 8px 8px; border: 1px solid rgba(229,184,79,.23); background: rgba(255,255,255,.035); color: #D7DFE8; font: 10px var(--mono); letter-spacing: .14em; text-transform: uppercase; }
+    .hero-overline img { width: 25px; height: 25px; border-radius: 50%; background: white; }
+    .hero h1 { margin: 30px 0 24px; font: 600 clamp(3.7rem, 7.5vw, 7.35rem)/.89 var(--serif); letter-spacing: -.065em; }
+    .hero h1 span { display: block; }
+    .hero h1 .blue-word { color: #76B8F5; font-style: italic; }
+    .hero h1 .gold-word { color: var(--gold); }
+    .hero-lead { max-width: 535px; color: #B6C4D4; font-size: clamp(13px, 1.1vw, 15px); line-height: 1.9; }
+    .hero-actions { display: flex; align-items: center; gap: 13px; flex-wrap: wrap; margin-top: 34px; }
+    .btn-primary, .btn-ghost { min-height: 54px; display: inline-flex; justify-content: center; align-items: center; gap: 16px; padding: 0 22px; font-size: 10px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; transition: transform .25s, box-shadow .25s, background .25s, color .25s; }
+    .btn-primary { color: #08182B; background: linear-gradient(115deg, #F1CE79, #D9AA43); box-shadow: 0 10px 30px rgba(229,184,79,.13); }
+    .btn-primary:hover { transform: translateY(-3px); box-shadow: 0 16px 38px rgba(229,184,79,.25); }
+    .btn-primary i, .btn-ghost i { width: 15px; height: 15px; }
+    .btn-ghost { border: 1px solid rgba(220,232,245,.27); color: #E4EAF0; background: rgba(255,255,255,.025); }
+    .btn-ghost:hover { transform: translateY(-3px); border-color: var(--azure); color: white; background: rgba(76,162,245,.09); }
+    .hero-footnote { display: flex; align-items: center; gap: 11px; margin-top: 38px; color: #8497AD; font: 9px var(--mono); letter-spacing: .13em; text-transform: uppercase; }
+    .hero-footnote span { width: 5px; height: 5px; border-radius: 50%; background: var(--red); box-shadow: 0 0 12px rgba(217,44,56,.8); }
+    .hero-art { min-height: 570px; display: flex; align-items: center; justify-content: center; position: relative; }
+    .hero-glow { position: absolute; width: 440px; height: 440px; border-radius: 50%; background: rgba(38,125,211,.22); filter: blur(80px); }
+    .hero-orbit { position: absolute; width: min(500px, 43vw); aspect-ratio: 1; border: 1px solid rgba(128,183,238,.19); border-radius: 50%; transform: rotate(-24deg) scaleY(.72); }
+    .hero-orbit::before, .hero-orbit::after { content: ''; position: absolute; border: 1px solid rgba(229,184,79,.22); border-radius: 50%; inset: 8%; transform: rotate(48deg) scaleY(.8); }
+    .hero-orbit::after { inset: -11%; border-color: rgba(128,183,238,.09); transform: rotate(-67deg) scaleY(.73); }
+    .orbit-point { position: absolute; width: 9px; height: 9px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 18px rgba(229,184,79,.9); top: 13%; right: 14%; }
+    .hero-logo-shell { position: relative; z-index: 2; width: clamp(290px, 34vw, 420px); aspect-ratio: 1; padding: 12px; border-radius: 50%; background: linear-gradient(145deg, rgba(255,255,255,.8), rgba(229,184,79,.65) 20%, rgba(255,255,255,.18) 45%, rgba(76,162,245,.55)); box-shadow: 0 35px 95px rgba(0,0,0,.38), 0 0 85px rgba(61,145,220,.28); animation: float 7s ease-in-out infinite; }
+    .hero-logo-shell::before { content: ''; position: absolute; inset: -16px; border-radius: 50%; border: 1px solid rgba(216,232,249,.23); }
+    .hero-logo-shell img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; border: 5px solid #F5F3EC; }
+    .hero-stamp { position: absolute; z-index: 4; left: 2%; bottom: 9%; width: 150px; padding: 17px; color: #F5F2E9; border: 1px solid rgba(229,184,79,.42); background: rgba(8,27,50,.85); backdrop-filter: blur(14px); box-shadow: 0 18px 50px rgba(0,0,0,.24); transform: rotate(-5deg); }
+    .hero-stamp strong { display: block; color: var(--gold); font: 500 32px var(--serif); line-height: 1; }
+    .hero-stamp span { display: block; margin-top: 7px; color: #B7C5D5; font: 8px var(--mono); letter-spacing: .12em; line-height: 1.6; text-transform: uppercase; }
+    .hero-annotation { position: absolute; right: -3%; top: 13%; color: rgba(185,207,231,.6); font: 9px var(--mono); letter-spacing: .12em; writing-mode: vertical-rl; text-transform: uppercase; }
+    .hero-bottom { position: absolute; left: 0; right: 0; bottom: 0; border-top: 1px solid rgba(255,255,255,.1); background: rgba(4,15,29,.26); }
+    .hero-stats { display: grid; grid-template-columns: repeat(4,1fr); }
+    .hero-stat { padding: 20px 24px 20px 0; display: flex; align-items: center; gap: 14px; border-right: 1px solid rgba(255,255,255,.1); }
+    .hero-stat:not(:first-child) { padding-left: 24px; }
+    .hero-stat:last-child { border: 0; }
+    .hero-stat b { color: var(--gold); font: 500 27px var(--serif); }
+    .hero-stat span { color: #A8B8CA; font: 8px var(--mono); line-height: 1.6; letter-spacing: .11em; text-transform: uppercase; }
+
+    /* Intro / differentiators */
+    .difference { position: relative; overflow: hidden; padding: 125px 0 132px; background: var(--ivory); color: var(--ink); }
+    .difference::before { content: 'ISA'; position: absolute; right: -40px; bottom: -125px; color: rgba(11,35,67,.035); font: 700 330px/.8 var(--serif); letter-spacing: -.08em; pointer-events: none; }
+    .difference-grid { display: grid; grid-template-columns: .95fr 1.05fr; gap: 90px; align-items: start; position: relative; z-index: 1; }
+    .difference .section-kicker { color: #64768C; }
+    .difference .section-title { color: #0B2343; max-width: 520px; }
+    .difference .section-title em { color: #0C64B5; }
+    .difference-intro { max-width: 390px; margin-top: 27px; color: #657387; font-size: 13px; line-height: 1.95; }
+    .difference-signature { display: flex; align-items: center; gap: 13px; margin-top: 35px; color: #0B2343; font: 10px var(--mono); letter-spacing: .11em; text-transform: uppercase; }
+    .difference-signature img { width: 43px; height: 43px; border-radius: 50%; }
+    .principles { border-top: 1px solid rgba(11,35,67,.2); }
+    .principle { display: grid; grid-template-columns: 60px 1fr 35px; gap: 18px; align-items: start; padding: 27px 0; border-bottom: 1px solid rgba(11,35,67,.17); transition: padding .25s; }
+    .principle:hover { padding-left: 9px; }
+    .principle-num { color: #B38A32; font: 13px var(--mono); }
+    .principle h3 { margin: 0 0 8px; color: #0B2343; font: 600 23px var(--serif); }
+    .principle p { max-width: 430px; margin: 0; color: #6D7C8E; font-size: 12px; line-height: 1.8; }
+    .principle i { width: 17px; height: 17px; color: #0A65B5; margin-top: 4px; }
+
+    /* Programs */
+    .programs { position: relative; padding: 125px 0 135px; background: #091A30; overflow: hidden; }
+    .programs::before { content: ''; position: absolute; width: 650px; height: 650px; top: -250px; left: -270px; border-radius: 50%; background: rgba(7,91,170,.14); filter: blur(100px); }
+    .programs-head { display: flex; justify-content: space-between; align-items: end; gap: 35px; margin-bottom: 58px; position: relative; }
+    .programs-head .section-title { max-width: 690px; }
+    .programs-head .section-copy { max-width: 300px; margin-bottom: 6px; }
+    .program-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 14px; position: relative; }
+    .program-card { min-height: 480px; display: flex; flex-direction: column; justify-content: end; position: relative; isolation: isolate; overflow: hidden; border: 1px solid rgba(219,233,247,.14); background: #102B4D; }
+    .program-card::before { content: ''; position: absolute; z-index: -2; inset: 0; background-image: var(--card-image); background-size: cover; background-position: center; transition: transform .7s cubic-bezier(.2,.7,.2,1); }
+    .program-card::after { content: ''; position: absolute; z-index: -1; inset: 0; background: linear-gradient(180deg, rgba(5,15,28,.03) 0%, rgba(5,15,28,.26) 32%, rgba(5,15,28,.96) 100%), linear-gradient(90deg, rgba(7,21,40,.12), transparent); }
+    .program-card:hover::before { transform: scale(1.07); }
+    .program-card:nth-child(2) { transform: translateY(24px); }
+    .program-card:nth-child(4) { transform: translateY(24px); }
+    .program-card-inner { padding: 25px 22px 24px; }
+    .program-index { display: flex; align-items: center; justify-content: space-between; margin-bottom: 45px; color: #EACB84; font: 10px var(--mono); letter-spacing: .15em; }
+    .program-index span:last-child { width: 29px; height: 29px; display: grid; place-items: center; border: 1px solid rgba(255,255,255,.35); border-radius: 50%; }
+    .program-index i { width: 13px; height: 13px; }
+    .program-card h3 { margin: 0 0 10px; font: 500 27px/1.05 var(--serif); }
+    .program-card p { min-height: 62px; margin: 0; color: #BDCAD8; font-size: 11px; line-height: 1.8; }
+    .program-link { display: inline-flex; align-items: center; gap: 10px; margin-top: 20px; color: #F0D18C; font: 9px var(--mono); letter-spacing: .13em; text-transform: uppercase; }
+    .program-link i { width: 14px; height: 14px; transition: transform .2s; }
+    .program-link:hover i { transform: translateX(4px); }
+    .programs-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 75px; padding-top: 23px; border-top: 1px solid rgba(255,255,255,.13); color: #9AADC2; font: 9px var(--mono); letter-spacing: .13em; text-transform: uppercase; }
+    .programs-foot a { color: var(--gold); display: inline-flex; align-items: center; gap: 10px; }
+
+    /* Learning experience */
+    .experience { padding: 135px 0; background: #F5F1E8; color: var(--ink); }
+    .experience-grid { display: grid; grid-template-columns: 1.05fr .95fr; gap: 90px; align-items: center; }
+    .experience-visual { min-height: 610px; position: relative; }
+    .experience-photo { position: absolute; inset: 0 65px 55px 0; overflow: hidden; background: #203B5B; }
+    .experience-photo img { width: 100%; height: 100%; object-fit: cover; filter: saturate(.83); }
+    .experience-photo::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(7,21,40,.04), rgba(7,21,40,.43)); }
+    .experience-photo-label { position: absolute; z-index: 2; left: 27px; bottom: 26px; color: white; font: 9px var(--mono); letter-spacing: .16em; text-transform: uppercase; }
+    .experience-number { position: absolute; z-index: 3; right: 0; bottom: 0; width: 220px; padding: 28px 27px; color: white; background: #0B3765; box-shadow: 0 22px 55px rgba(7,21,40,.2); }
+    .experience-number strong { display: block; color: var(--gold); font: 500 51px/.95 var(--serif); }
+    .experience-number span { display: block; margin-top: 12px; color: #D5E0EC; font: 9px var(--mono); line-height: 1.65; letter-spacing: .13em; text-transform: uppercase; }
+    .experience-mark { position: absolute; top: 35px; right: 15px; width: 102px; height: 102px; display: grid; place-items: center; border: 1px solid rgba(11,35,67,.24); border-radius: 50%; color: #0B3765; background: rgba(245,241,232,.88); }
+    .experience-mark img { width: 70px; height: 70px; border-radius: 50%; }
+    .experience-copy .section-kicker { color: #6E7E90; }
+    .experience-copy .section-title { color: #0B2343; }
+    .experience-copy .section-title em { color: #0A65B5; }
+    .experience-copy .section-copy { max-width: 485px; margin: 23px 0 32px; color: #66778B; }
+    .experience-list { border-top: 1px solid rgba(11,35,67,.18); }
+    .experience-item { display: grid; grid-template-columns: 42px 1fr; gap: 15px; padding: 19px 0; border-bottom: 1px solid rgba(11,35,67,.18); }
+    .experience-item > span { width: 34px; height: 34px; display: grid; place-items: center; border: 1px solid rgba(7,91,170,.23); color: #075BAA; }
+    .experience-item i { width: 16px; height: 16px; }
+    .experience-item h3 { margin: 1px 0 5px; color: #0B2343; font: 700 12px var(--sans); }
+    .experience-item p { margin: 0; color: #758396; font-size: 11px; line-height: 1.7; }
+
+    /* Outcomes */
+    .outcomes { position: relative; overflow: hidden; padding: 125px 0 130px; background: radial-gradient(ellipse at 77% 48%, rgba(15,92,160,.31), transparent 38%), linear-gradient(118deg, #071528, #0B2343 70%, #0D2F55); }
+    .outcomes::before { content: ''; position: absolute; inset: 0; opacity: .13; background: radial-gradient(circle at 1px 1px, #D2E1EF 1px, transparent 1.3px); background-size: 32px 32px; mask-image: linear-gradient(90deg, transparent, black); }
+    .outcomes-head { display: flex; justify-content: space-between; align-items: end; gap: 30px; position: relative; }
+    .outcomes-head .section-title { max-width: 680px; }
+    .outcomes-head .section-copy { max-width: 315px; }
+    .outcomes-layout { display: grid; grid-template-columns: .82fr 1.18fr; gap: 66px; margin-top: 65px; position: relative; }
+    .outcomes-statement { min-height: 390px; display: flex; flex-direction: column; justify-content: space-between; padding: 33px; border: 1px solid rgba(229,184,79,.34); background: linear-gradient(145deg, rgba(255,255,255,.055), rgba(255,255,255,.015)); }
+    .outcomes-statement .big-quote { color: var(--gold); font: 80px/.8 var(--serif); }
+    .outcomes-statement h3 { margin: 30px 0 12px; font: 500 clamp(2.1rem,3.7vw,3.5rem)/1 var(--serif); }
+    .outcomes-statement p { max-width: 300px; margin: 0; color: #AEBCCE; font-size: 12px; line-height: 1.9; }
+    .outcomes-statement small { color: #91A7BE; font: 9px var(--mono); letter-spacing: .13em; text-transform: uppercase; }
+    .recognition-grid { display: grid; grid-template-columns: repeat(2,1fr); gap: 12px; }
+    .recognition { min-height: 188px; position: relative; padding: 25px; border: 1px solid rgba(214,229,247,.15); background: rgba(4,17,33,.42); overflow: hidden; transition: transform .25s, border-color .25s, background .25s; }
+    .recognition:hover { transform: translateY(-5px); border-color: rgba(229,184,79,.55); background: rgba(4,17,33,.68); }
+    .recognition::after { content: ''; position: absolute; width: 120px; height: 120px; right: -45px; bottom: -48px; border-radius: 50%; border: 1px solid rgba(229,184,79,.2); box-shadow: 0 0 0 18px rgba(229,184,79,.025), 0 0 0 38px rgba(229,184,79,.02); }
+    .recognition span { color: var(--gold); font: 9px var(--mono); letter-spacing: .17em; text-transform: uppercase; }
+    .recognition h3 { margin: 22px 0 8px; font: 500 24px var(--serif); }
+    .recognition p { max-width: 250px; margin: 0; color: #9EAFBF; font-size: 11px; line-height: 1.75; }
+    .outcomes-link { display: inline-flex; align-items: center; gap: 12px; margin-top: 30px; color: var(--gold); font: 9px var(--mono); letter-spacing: .15em; text-transform: uppercase; }
+    .outcomes-link i { width: 15px; height: 15px; }
+
+    /* Voices */
+    .voices { padding: 125px 0 130px; background: #F5F1E8; color: var(--ink); }
+    .voices-head { display: flex; justify-content: space-between; align-items: end; gap: 30px; margin-bottom: 54px; }
+    .voices .section-kicker { color: #6D7D90; }
+    .voices .section-title { color: #0B2343; }
+    .voices .section-title em { color: #0A65B5; }
+    .voices-head .section-copy { max-width: 330px; color: #718094; }
+    .voices-grid { display: grid; grid-template-columns: 1.25fr .75fr; gap: 15px; }
+    .voice-feature { position: relative; min-height: 360px; padding: 45px; display: flex; flex-direction: column; justify-content: space-between; background: #0B2A4E; color: white; overflow: hidden; }
+    .voice-feature::before { content: '“'; position: absolute; right: 30px; top: -55px; color: rgba(229,184,79,.13); font: 350px/.9 var(--serif); }
+    .voice-feature .quote-mark { color: var(--gold); font: 75px/.7 var(--serif); }
+    .voice-feature blockquote { max-width: 650px; position: relative; z-index: 1; margin: 28px 0 35px; font: 500 clamp(1.55rem,3vw,2.55rem)/1.3 var(--serif); }
+    .voice-attribution { display: flex; align-items: center; gap: 13px; position: relative; z-index: 1; }
+    .voice-avatar { width: 42px; height: 42px; display: grid; place-items: center; border-radius: 50%; border: 1px solid rgba(229,184,79,.55); color: var(--gold); font: 14px var(--serif); }
+    .voice-attribution strong { display: block; font-size: 10px; letter-spacing: .04em; }
+    .voice-attribution span { display: block; margin-top: 4px; color: #AFC0D2; font: 8px var(--mono); letter-spacing: .12em; text-transform: uppercase; }
+    .voice-aside { display: flex; flex-direction: column; gap: 15px; }
+    .voice-small { flex: 1; padding: 27px; border: 1px solid rgba(11,35,67,.16); background: rgba(255,255,255,.45); }
+    .voice-small .stars { color: #C79A3C; font-size: 12px; letter-spacing: .16em; }
+    .voice-small p { margin: 16px 0 22px; color: #53657B; font: 500 17px/1.55 var(--serif); }
+    .voice-small strong { color: #0B2343; font: 800 9px var(--sans); letter-spacing: .09em; text-transform: uppercase; }
+    .voice-small span { display: block; margin-top: 5px; color: #8190A1; font: 8px var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+    .sample-note { margin-top: 18px; color: #8290A0; font: 9px var(--mono); letter-spacing: .04em; }
+
+    /* CTA */
+    .admissions-cta { position: relative; overflow: hidden; padding: 110px 0; background: #0A1D35; isolation: isolate; }
+    .admissions-cta::before { content: ''; position: absolute; z-index: -1; width: 600px; height: 600px; left: -180px; top: -290px; border-radius: 50%; background: rgba(7,91,170,.24); filter: blur(90px); }
+    .admissions-cta::after { content: ''; position: absolute; z-index: -1; width: 500px; height: 500px; right: -140px; bottom: -320px; border: 1px solid rgba(229,184,79,.22); border-radius: 50%; box-shadow: 0 0 0 45px rgba(229,184,79,.025), 0 0 0 90px rgba(229,184,79,.02); }
+    .cta-inner { display: flex; justify-content: space-between; align-items: center; gap: 55px; }
+    .cta-inner h2 { max-width: 760px; margin: 17px 0 14px; font: 500 clamp(3rem,6vw,6rem)/.96 var(--serif); letter-spacing: -.05em; }
+    .cta-inner h2 em { color: var(--gold); }
+    .cta-inner p { max-width: 570px; margin: 0; color: #B2C0D0; font-size: 13px; line-height: 1.9; }
+    .cta-actions { flex: 0 0 auto; display: flex; flex-direction: column; gap: 12px; }
+
+    /* Footer */
+    .site-footer { padding: 70px 0 25px; background: #050F1D; border-top: 1px solid rgba(255,255,255,.08); }
+    .footer-main { display: grid; grid-template-columns: 1.4fr .8fr .8fr 1fr; gap: 48px; padding-bottom: 56px; }
+    .footer-brand { display: flex; align-items: center; gap: 13px; }
+    .footer-brand img { width: 60px; height: 60px; border-radius: 50%; background: white; }
+    .footer-brand strong { display: block; font: 700 13px var(--sans); letter-spacing: .1em; text-transform: uppercase; }
+    .footer-brand span { display: block; margin-top: 5px; color: var(--gold); font: 8px var(--mono); letter-spacing: .14em; text-transform: uppercase; }
+    .footer-about p { max-width: 295px; margin: 23px 0 0; color: #8799AD; font-size: 11px; line-height: 1.9; }
+    .footer-col h4 { margin: 7px 0 22px; color: #EDF2F7; font: 700 9px var(--sans); letter-spacing: .16em; text-transform: uppercase; }
+    .footer-col a, .footer-col p, .footer-col button[data-teacher-portal-trigger] { display: block; margin: 0 0 13px; color: #91A2B4; font-size: 10px; line-height: 1.7; transition: color .2s; }
+    .footer-col button[data-teacher-portal-trigger] { background: transparent; border: 0; padding: 0; text-align: left; cursor: pointer; }
+    .footer-col a:hover, .footer-col button[data-teacher-portal-trigger]:hover { color: var(--gold); }
+    .footer-contact-item { display: flex !important; align-items: flex-start; gap: 10px; }
+    .footer-contact-item i { width: 14px; height: 14px; color: var(--gold); flex: 0 0 auto; margin-top: 2px; }
+    .footer-bottom { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding-top: 20px; border-top: 1px solid rgba(255,255,255,.1); color: #6F8298; font: 8px var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+    .footer-bottom span:last-child { color: #A0ADBB; }
+    .back-top { position: fixed; z-index: 30; right: 25px; bottom: 25px; width: 43px; height: 43px; display: grid; place-items: center; border: 1px solid rgba(229,184,79,.4); color: var(--gold); background: rgba(7,21,40,.86); backdrop-filter: blur(12px); opacity: 0; pointer-events: none; transform: translateY(10px); transition: .25s; }
+    .back-top.visible { opacity: 1; pointer-events: auto; transform: translateY(0); }
+    .back-top i { width: 16px; height: 16px; }
+
+    /* Motion */
+    .reveal { opacity: 0; transform: translateY(24px); transition: opacity .75s ease, transform .75s cubic-bezier(.2,.7,.2,1); }
+    .reveal.is-visible { opacity: 1; transform: translateY(0); }
+    .reveal-delay-1 { transition-delay: .1s; }
+    .reveal-delay-2 { transition-delay: .2s; }
+    .reveal-delay-3 { transition-delay: .3s; }
+    @keyframes float { 0%,100% { transform: translateY(0) rotate(-1deg); } 50% { transform: translateY(-14px) rotate(1deg); } }
+    @keyframes pulse { 0%,100% { opacity: .65; transform: scale(.96); } 50% { opacity: 1; transform: scale(1.04); } }
+    @media (max-width: 1100px) {
+      .container-wide { width: min(100% - 48px, 1050px); }
+      .nav-links { gap: 16px; }
+      .nav-links a { font-size: 9px; }
+      .brand { min-width: auto; }
+      .hero-grid { gap: 20px; grid-template-columns: 1.05fr .95fr; }
+      .hero-art { min-height: 490px; }
+      .hero-stamp { left: -1%; }
+      .difference-grid, .experience-grid { gap: 55px; }
+      .program-card { min-height: 440px; }
+      .outcomes-layout { gap: 35px; }
+      .footer-main { gap: 28px; }
+    }
+    @media (max-width: 850px) {
+      .site-header { height: 76px; }
+      .nav-links, .nav-cta { display: none; }
+      .menu-toggle { display: inline-flex; }
+      .hero { min-height: auto; padding: 130px 0 0; flex-direction: column; align-items: stretch; }
+      .hero-grid { grid-template-columns: 1fr; gap: 12px; }
+      .hero-copy { max-width: 700px; }
+      .hero h1 { max-width: 680px; font-size: clamp(4rem, 12vw, 6.7rem); }
+      .hero-art { min-height: 440px; margin-top: 0; }
+      .hero-logo-shell { width: min(350px, 55vw); }
+      .hero-orbit { width: min(440px, 73vw); }
+      .hero-annotation { right: 5%; }
+      .hero-stamp { left: 12%; bottom: 8%; }
+      .hero-bottom { position: relative; width: 100%; margin-top: 12px; }
+      .hero-stats { grid-template-columns: repeat(2,1fr); }
+      .hero-stat { padding: 17px 12px 17px 0; }
+      .hero-stat:not(:first-child) { padding-left: 16px; }
+      .hero-stat:nth-child(2) { border-right: 0; }
+      .hero-stat:nth-child(3), .hero-stat:nth-child(4) { border-top: 1px solid rgba(255,255,255,.1); }
+      .difference-grid, .experience-grid { grid-template-columns: 1fr; gap: 55px; }
+      .difference { padding: 95px 0; }
+      .difference-intro { max-width: 580px; }
+      .program-grid { grid-template-columns: repeat(2,1fr); gap: 14px; }
+      .program-card { min-height: 440px; }
+      .program-card:nth-child(2), .program-card:nth-child(4) { transform: none; }
+      .programs { padding: 95px 0 105px; }
+      .programs-head, .outcomes-head, .voices-head { align-items: flex-start; flex-direction: column; }
+      .programs-head .section-copy, .outcomes-head .section-copy, .voices-head .section-copy { max-width: 540px; }
+      .experience { padding: 100px 0; }
+      .experience-visual { min-height: 550px; max-width: 650px; width: 100%; }
+      .outcomes { padding: 95px 0; }
+      .outcomes-layout { grid-template-columns: 1fr; }
+      .outcomes-statement { min-height: 310px; }
+      .voices { padding: 95px 0; }
+      .voices-grid { grid-template-columns: 1fr; }
+      .voice-aside { flex-direction: row; }
+      .voice-small { min-height: 220px; }
+      .admissions-cta { padding: 90px 0; }
+      .cta-inner { align-items: flex-start; flex-direction: column; }
+      .cta-actions { flex-direction: row; flex-wrap: wrap; }
+      .footer-main { grid-template-columns: repeat(2,1fr); }
+    }
+    @media (max-width: 560px) {
+      .container-wide { width: calc(100% - 38px); }
+      .brand img { width: 43px; height: 43px; }
+      .brand-copy strong { font-size: 10px; }
+      .brand-copy span { font-size: 8px; }
+      .hero { padding-top: 116px; }
+      .hero-overline { font-size: 8px; letter-spacing: .1em; }
+      .hero h1 { margin-top: 25px; font-size: clamp(3.45rem, 16vw, 5.1rem); line-height: .91; }
+      .hero-lead { font-size: 12px; }
+      .hero-actions { display: grid; grid-template-columns: 1fr; max-width: 330px; }
+      .btn-primary, .btn-ghost { width: 100%; min-height: 52px; }
+      .hero-footnote { font-size: 7px; letter-spacing: .08em; }
+      .hero-art { min-height: 335px; margin-top: 6px; }
+      .hero-logo-shell { width: min(270px, 67vw); padding: 8px; }
+      .hero-logo-shell img { border-width: 3px; }
+      .hero-orbit { width: 83vw; }
+      .hero-stamp { width: 112px; padding: 12px; left: 0; bottom: 6%; }
+      .hero-stamp strong { font-size: 26px; }
+      .hero-stamp span { font-size: 7px; }
+      .hero-annotation { right: -3%; top: 4%; font-size: 7px; }
+      .hero-stat { gap: 9px; padding: 14px 6px 14px 0; }
+      .hero-stat:not(:first-child) { padding-left: 10px; }
+      .hero-stat b { font-size: 23px; }
+      .hero-stat span { font-size: 7px; letter-spacing: .07em; }
+      .difference, .programs, .outcomes, .voices { padding: 78px 0; }
+      .section-title { font-size: clamp(2.7rem, 12vw, 4rem); }
+      .difference-grid { gap: 40px; }
+      .principle { grid-template-columns: 37px 1fr 20px; gap: 12px; padding: 22px 0; }
+      .principle h3 { font-size: 20px; }
+      .principle p { font-size: 11px; }
+      .programs-head { margin-bottom: 35px; }
+      .program-grid { grid-template-columns: 1fr; gap: 12px; }
+      .program-card { min-height: 390px; }
+      .programs-foot { align-items: flex-start; flex-direction: column; gap: 16px; margin-top: 35px; }
+      .experience { padding: 78px 0; }
+      .experience-grid { gap: 42px; }
+      .experience-visual { min-height: 400px; }
+      .experience-photo { inset: 0 38px 42px 0; }
+      .experience-number { width: 160px; padding: 20px; }
+      .experience-number strong { font-size: 40px; }
+      .experience-number span { font-size: 7px; }
+      .experience-mark { width: 72px; height: 72px; right: 0; top: 16px; }
+      .experience-mark img { width: 50px; height: 50px; }
+      .experience-photo-label { left: 17px; bottom: 16px; font-size: 7px; }
+      .outcomes-layout { margin-top: 38px; gap: 16px; }
+      .outcomes-statement { min-height: 285px; padding: 24px; }
+      .outcomes-statement h3 { font-size: 2.35rem; }
+      .recognition-grid { grid-template-columns: 1fr; }
+      .recognition { min-height: 160px; padding: 22px; }
+      .recognition h3 { margin-top: 15px; }
+      .voice-feature { min-height: 390px; padding: 28px; }
+      .voice-feature blockquote { font-size: 1.8rem; }
+      .voice-aside { flex-direction: column; }
+      .voice-small { min-height: auto; padding: 23px; }
+      .admissions-cta { padding: 78px 0; }
+      .cta-inner { gap: 30px; }
+      .cta-inner h2 { font-size: clamp(3rem, 13vw, 4.3rem); }
+      .cta-actions { width: 100%; flex-direction: column; }
+      .footer-main { grid-template-columns: 1fr 1fr; gap: 35px 22px; }
+      .footer-about { grid-column: 1 / -1; }
+      .footer-about p { max-width: 360px; }
+      .footer-bottom { align-items: flex-start; flex-direction: column; gap: 9px; line-height: 1.6; }
+      .back-top { right: 14px; bottom: 14px; width: 40px; height: 40px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+      .reveal { opacity: 1; transform: none; }
+    }
+  </style>
+</head>
+<body>
+  <header class="site-header" id="top">
+    <div class="container-wide nav-inner">
+      <a class="brand" href="index.html" aria-label="Iqbal Science Academy home">
+        <img src="logo.png" alt="Iqbal Science Academy official emblem">
+        <span class="brand-copy"><strong>Iqbal Science Academy</strong><span>Knowledge is Power</span></span>
+      </a>
+      <nav class="nav-links" aria-label="Main navigation">
+        <a class="active" href="index.html">Home</a>
+        <a href="notes.html">Study Notes</a>
+        <a href="admissions.html">Admissions</a>
+        <a href="achievers.html">Achievers</a>
+        <a href="faculty.html">Faculty</a>
+      </nav>
+      <a class="nav-cta" href="admissions.html">Begin your journey <i data-lucide="arrow-up-right"></i></a>
+      <button class="menu-toggle" id="menuToggle" aria-label="Open navigation menu" aria-expanded="false" aria-controls="mobileMenu"><i data-lucide="menu"></i></button>
+    </div>
+    <nav class="mobile-menu" id="mobileMenu" aria-label="Mobile navigation">
+      <a href="index.html">Home</a>
+      <a href="notes.html">Study Notes</a>
+      <a href="admissions.html">Admissions</a>
+      <a href="achievers.html">Achievers</a>
+      <a href="faculty.html">Faculty & Campus</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="container-wide hero-grid">
+        <div class="hero-copy">
+          <div class="hero-overline"><img src="logo.png" alt=""> IQBAL SCIENCE ACADEMY <span style="color:var(--gold)">/</span> OKARA</div>
+          <h1 id="hero-title"><span>Your future.</span><span class="blue-word">Your potential.</span><span class="gold-word">Your moment.</span></h1>
+          <p class="hero-lead">A stronger foundation. A clearer direction. A more ambitious future. At Iqbal Science Academy, learning is shaped around understanding, discipline and the confidence to aim higher.</p>
+          <div class="hero-actions">
+            <a class="btn-primary" href="admissions.html">Explore our programs <i data-lucide="arrow-up-right"></i></a>
+            <a class="btn-ghost" href="#difference">Discover ISA <i data-lucide="arrow-down"></i></a>
+          </div>
+          <div class="hero-footnote"><span></span> Academic focus · Personal guidance · Lasting progress</div>
+        </div>
+        <div class="hero-art" aria-label="Iqbal Science Academy official emblem">
+          <div class="hero-glow"></div>
+          <div class="hero-orbit"><span class="orbit-point"></span></div>
+          <div class="hero-logo-shell"><img src="logo.png" alt="Iqbal Science Academy — Knowledge is Power"></div>
+          <div class="hero-stamp"><strong>ISA</strong><span>Knowledge is power<br>Excellence through learning</span></div>
+          <div class="hero-annotation">A place to learn · A future to shape</div>
+        </div>
+      </div>
+      <div class="hero-bottom">
+        <div class="container-wide hero-stats">
+          <div class="hero-stat"><b>04</b><span>Academic<br>pathways</span></div>
+          <div class="hero-stat"><b>01</b><span>Commitment to<br>every learner</span></div>
+          <div class="hero-stat"><b>360°</b><span>Learning &<br>student support</span></div>
+          <div class="hero-stat"><b>∞</b><span>Potential to<br>go further</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="difference" id="difference" aria-labelledby="difference-title">
+      <div class="container-wide difference-grid">
+        <div class="reveal">
+          <div class="section-kicker">01 / The ISA difference</div>
+          <h2 class="section-title" id="difference-title">More than an academy.<br><em>A foundation</em><br>for greatness.</h2>
+          <p class="difference-intro">Education is not simply about completing a syllabus. It is about building the understanding, habits and confidence that help students move forward — in examinations and beyond.</p>
+          <div class="difference-signature"><img src="logo.png" alt="ISA emblem"><span>Iqbal Science Academy<br>Knowledge is Power</span></div>
+        </div>
+        <div class="principles reveal reveal-delay-1">
+          <article class="principle"><span class="principle-num">01</span><div><h3>Academic excellence</h3><p>Make every concept count through focused teaching, structured practice and a commitment to meaningful understanding.</p></div><i data-lucide="book-open-check"></i></article>
+          <article class="principle"><span class="principle-num">02</span><div><h3>Personal attention</h3><p>Recognise that every student learns differently. Encourage questions, strengthen weak areas and make progress visible.</p></div><i data-lucide="users-round"></i></article>
+          <article class="principle"><span class="principle-num">03</span><div><h3>Future readiness</h3><p>Build the subject knowledge, examination discipline and problem-solving mindset needed for the next academic step.</p></div><i data-lucide="telescope"></i></article>
+        </div>
+      </div>
+    </section>
+
+    <section class="programs" id="programs" aria-labelledby="programs-title">
+      <div class="container-wide">
+        <div class="programs-head reveal">
+          <div><div class="section-kicker">02 / Academic pathways</div><h2 class="section-title" id="programs-title">Every great journey<br>starts with the <em>right direction.</em></h2></div>
+          <p class="section-copy">Explore focused learning pathways for school, college and competitive entry-test preparation — built around the next step in your academic journey.</p>
+        </div>
+        <div class="program-grid">
+          <article class="program-card reveal" style="--card-image:url('https://images.unsplash.com/photo-1509062522246-3755977927d7?auto=format&fit=crop&w=900&q=85')">
+            <div class="program-card-inner"><div class="program-index"><span>PATHWAY 01</span><span><i data-lucide="arrow-up-right"></i></span></div><h3>Matriculation</h3><p>Build strong foundations in core science subjects and develop confident examination habits.</p><a class="program-link" href="admissions.html">Explore matric <i data-lucide="arrow-right"></i></a></div>
+          </article>
+          <article class="program-card reveal reveal-delay-1" style="--card-image:url('https://images.unsplash.com/photo-1532094349884-543bc11b234d?auto=format&fit=crop&w=900&q=85')">
+            <div class="program-card-inner"><div class="program-index"><span>PATHWAY 02</span><span><i data-lucide="arrow-up-right"></i></span></div><h3>F.Sc Pre-Medical</h3><p>Strengthen your command of biology, chemistry and physics with a future in healthcare in view.</p><a class="program-link" href="admissions.html">Explore pre-medical <i data-lucide="arrow-right"></i></a></div>
+          </article>
+          <article class="program-card reveal reveal-delay-2" style="--card-image:url('https://images.unsplash.com/photo-1581092921461-eab62e97a780?auto=format&fit=crop&w=900&q=85')">
+            <div class="program-card-inner"><div class="program-index"><span>PATHWAY 03</span><span><i data-lucide="arrow-up-right"></i></span></div><h3>Pre-Engineering / ICS</h3><p>Develop analytical thinking and technical foundations for engineering, computing and beyond.</p><a class="program-link" href="admissions.html">Explore programs <i data-lucide="arrow-right"></i></a></div>
+          </article>
+          <article class="program-card reveal reveal-delay-3" style="--card-image:url('https://images.unsplash.com/photo-1434030216411-0b793f4b4173?auto=format&fit=crop&w=900&q=85')">
+            <div class="program-card-inner"><div class="program-index"><span>PATHWAY 04</span><span><i data-lucide="arrow-up-right"></i></span></div><h3>MDCAT / ECAT</h3><p>Prepare with purpose through subject revision, practice and a disciplined test-focused approach.</p><a class="program-link" href="admissions.html">Explore entry tests <i data-lucide="arrow-right"></i></a></div>
+          </article>
+        </div>
+        <div class="programs-foot reveal"><span>Find the pathway that matches your ambition</span><a href="admissions.html">View programs & admissions <i data-lucide="arrow-up-right"></i></a></div>
+      </div>
+    </section>
+
+    <section class="experience" id="learning" aria-labelledby="experience-title">
+      <div class="container-wide experience-grid">
+        <div class="experience-visual reveal">
+          <div class="experience-photo"><img src="https://images.unsplash.com/photo-1523240795612-9a054b0db644?auto=format&fit=crop&w=1200&q=88" alt="Students learning and working together in an academic setting"><div class="experience-photo-label">The learning environment · ISA</div></div>
+          <div class="experience-mark"><img src="logo.png" alt="ISA emblem"></div>
+          <div class="experience-number"><strong>01</strong><span>One clear purpose<br>to help every learner<br>move forward</span></div>
+        </div>
+        <div class="experience-copy reveal reveal-delay-1">
+          <div class="section-kicker">03 / The learning experience</div>
+          <h2 class="section-title" id="experience-title">Where discipline<br>meets <em>discovery.</em></h2>
+          <p class="section-copy">A purposeful academic environment combines clear explanations with the consistency of practice. Students should leave each lesson with a better grasp of the subject — and a clearer idea of what to work on next.</p>
+          <div class="experience-list">
+            <article class="experience-item"><span><i data-lucide="lightbulb"></i></span><div><h3>Concept-led learning</h3><p>Understand the reasoning behind a topic, not just the lines to memorise.</p></div></article>
+            <article class="experience-item"><span><i data-lucide="target"></i></span><div><h3>Structured preparation</h3><p>Connect classroom learning with revision, practice and examination readiness.</p></div></article>
+            <article class="experience-item"><span><i data-lucide="messages-square"></i></span><div><h3>Guidance that encourages questions</h3><p>Make curiosity part of the process and seek clarity whenever a concept feels difficult.</p></div></article>
+            <article class="experience-item"><span><i data-lucide="trending-up"></i></span><div><h3>Progress through consistency</h3><p>Build confidence through steady effort, feedback and purposeful improvement.</p></div></article>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="outcomes" id="achievements" aria-labelledby="outcomes-title">
+      <div class="container-wide">
+        <div class="outcomes-head reveal">
+          <div><div class="section-kicker">04 / The pursuit of excellence</div><h2 class="section-title" id="outcomes-title">Ambition deserves<br><em>to be recognised.</em></h2></div>
+          <p class="section-copy">Every milestone begins with effort that often goes unseen. We celebrate the curiosity, commitment and determination behind academic progress.</p>
+        </div>
+        <div class="outcomes-layout">
+          <div class="outcomes-statement reveal">
+            <div class="big-quote">“</div>
+            <div><h3>Excellence<br>leaves a mark.</h3><p>From board examinations to competitive entry tests, every achievement tells a story of preparation, perseverance and possibility.</p></div>
+            <small>Celebrating the spirit of achievement · ISA</small>
+          </div>
+          <div>
+            <div class="recognition-grid">
+              <article class="recognition reveal reveal-delay-1"><span>01 / Board examinations</span><h3>Board distinction</h3><p>Recognising students who turn consistent preparation into exceptional academic performance.</p></article>
+              <article class="recognition reveal reveal-delay-2"><span>02 / Medical pathway</span><h3>MDCAT ambition</h3><p>Honouring the focus and discipline required to pursue a future in medicine.</p></article>
+              <article class="recognition reveal reveal-delay-1"><span>03 / Engineering pathway</span><h3>ECAT achievement</h3><p>Celebrating analytical thinking, problem-solving and commitment to engineering goals.</p></article>
+              <article class="recognition reveal reveal-delay-2"><span>04 / Everyday progress</span><h3>Personal milestones</h3><p>Valuing the steady improvements that build strong learners and lasting confidence.</p></article>
+            </div>
+            <a class="outcomes-link" href="achievers.html">Explore the honor roll <i data-lucide="arrow-up-right"></i></a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="voices" id="voices" aria-labelledby="voices-title">
+      <div class="container-wide">
+        <div class="voices-head reveal">
+          <div><div class="section-kicker">05 / The student perspective</div><h2 class="section-title" id="voices-title">The people behind<br><em>the progress.</em></h2></div>
+          <p class="section-copy">A learning journey is made up of small breakthroughs, meaningful questions and the support that helps students keep going.</p>
+        </div>
+        <div class="voices-grid">
+          <article class="voice-feature reveal">
+            <div class="quote-mark">“</div>
+            <blockquote>When a difficult concept finally makes sense, it changes more than a result. It changes how confidently you approach the next challenge.</blockquote>
+            <div class="voice-attribution"><div class="voice-avatar">S</div><div><strong>A student's perspective</strong><span>Illustrative student story · ISA</span></div></div>
+          </article>
+          <div class="voice-aside">
+            <article class="voice-small reveal reveal-delay-1"><div class="stars">✦ ✦ ✦ ✦ ✦</div><p>“Having a clear study routine makes big goals feel manageable, one topic at a time.”</p><strong>Learning with purpose</strong><span>Illustrative student reflection</span></article>
+            <article class="voice-small reveal reveal-delay-2"><div class="stars">✦ ✦ ✦ ✦ ✦</div><p>“Asking questions and learning from mistakes are both part of getting better.”</p><strong>Progress through practice</strong><span>Illustrative student reflection</span></article>
+          </div>
+        </div>
+        <p class="sample-note">Student reflections on this demonstration homepage are illustrative and are not presented as verified testimonials.</p>
+      </div>
+    </section>
+
+    <section class="admissions-cta" id="contact" aria-labelledby="cta-title">
+      <div class="container-wide cta-inner">
+        <div class="reveal">
+          <div class="eyebrow">Your next chapter starts here</div>
+          <h2 id="cta-title">Make room for<br><em>what you can become.</em></h2>
+          <p>Explore the academic pathways at Iqbal Science Academy, find the right next step and begin shaping your future with knowledge and purpose.</p>
+        </div>
+        <div class="cta-actions reveal reveal-delay-1">
+          <a class="btn-primary" href="admissions.html">Explore admissions <i data-lucide="arrow-up-right"></i></a>
+          <a class="btn-ghost" href="faculty.html">Meet the academy <i data-lucide="arrow-right"></i></a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container-wide">
+      <div class="footer-main">
+        <div class="footer-about">
+          <a class="footer-brand" href="index.html"><img src="logo.png" alt="Iqbal Science Academy emblem"><span><strong>Iqbal Science Academy</strong><span>Knowledge is Power</span></span></a>
+          <p>Building stronger foundations, thoughtful learners and ambitious futures through focused academic guidance in Okara, Pakistan.</p>
+        </div>
+        <div class="footer-col"><h4>Explore</h4><a href="index.html">Home</a><a href="notes.html">Study Notes Library</a><a href="admissions.html">Admissions & Programs</a><a href="achievers.html">Honor Roll</a><a href="faculty.html">Faculty & Campus</a><button type="button" data-teacher-portal-trigger>Teacher Portal</button></div>
+        <div class="footer-col"><h4>Academic pathways</h4><a href="admissions.html">Matriculation</a><a href="admissions.html">F.Sc Pre-Medical</a><a href="admissions.html">Pre-Engineering</a><a href="admissions.html">ICS</a><a href="admissions.html">MDCAT / ECAT</a></div>
+        <div class="footer-col"><h4>Find ISA</h4><p class="footer-contact-item"><i data-lucide="map-pin"></i><span>Okara, Punjab, Pakistan</span></p><p class="footer-contact-item"><i data-lucide="graduation-cap"></i><span>Iqbal Science Academy<br>Academic guidance & student learning</span></p><a class="footer-contact-item" href="admissions.html"><i data-lucide="mail"></i><span>Admissions inquiries</span></a></div>
+      </div>
+      <div class="footer-bottom"><span>© <span id="year"></span> Iqbal Science Academy. All rights reserved.</span><span>Knowledge is Power · Okara, Pakistan</span></div>
+    </div>
+  </footer>
+
+  <a href="#top" class="back-top" id="backTop" aria-label="Back to top"><i data-lucide="arrow-up"></i></a>
+
+  <div id="isaTeacherPortalRoot"></div>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script type="module" src="/src/mpa/homePage.ts"></script>
+</body>
 </html>

@@ -60,6 +60,37 @@ service cloud.firestore {
         ));
     }
 
+    function isValidSectionList(list) {
+      return list is list &&
+        list.size() <= 20 &&
+        (list.size() == 0 || (
+          list[0] is map &&
+          list[0].keys().hasAll(['title', 'subtitle', 'html']) &&
+          list[0].keys().hasOnly(['title', 'subtitle', 'html']) &&
+          list[0].title is string && list[0].title.size() <= 160 &&
+          list[0].subtitle is string && list[0].subtitle.size() <= 200 &&
+          list[0].html is string && list[0].html.size() <= 15000
+        ));
+    }
+
+    function isValidHeroStatsList(list) {
+      return list is list &&
+        list.size() <= 4 &&
+        (list.size() == 0 || (
+          list[0] is map &&
+          list[0].keys().hasAll(['value', 'label']) &&
+          list[0].keys().hasOnly(['value', 'label']) &&
+          list[0].value is string && list[0].value.size() >= 1 && list[0].value.size() <= 24 &&
+          list[0].label is string && list[0].label.size() >= 1 && list[0].label.size() <= 60
+        ));
+    }
+
+    function isValidTagList(list) {
+      return list is list &&
+        list.size() <= 6 &&
+        (list.size() == 0 || (list[0] is string && list[0].size() >= 1 && list[0].size() <= 40));
+    }
+
     // Entity validation blueprints
     function isValidNote(data) {
       return data.keys().hasAll([
@@ -78,26 +109,38 @@ service cloud.firestore {
         'title',
         'subject',
         'grade',
+        'academicLevel',
         'teacherName',
         'summary',
         'content',
         'attachmentUrl',
         'attachments',
+        'resourceType',
+        'chapterLabel',
+        'readTimeMinutes',
+        'featured',
+        'sections',
         'authorId',
         'createdAt',
         'updatedAt'
       ]) &&
       data.title is string && data.title.size() >= 2 && data.title.size() <= 160 &&
       data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 40 &&
-      data.subject in ['Physics', 'Chemistry', 'Biology', 'Mathematics', 'Computer Science'] &&
+      data.subject in ['Physics', 'Chemistry', 'Biology', 'Mathematics', 'English', 'Computer Science'] &&
       data.grade is string && data.grade.size() >= 2 && data.grade.size() <= 30 &&
-      data.grade in ['9th', '10th', '1st Year', '2nd Year', 'Entry Test'] &&
+      data.grade in ['9th', '10th', '11th', '12th', '1st Year', '2nd Year', 'MDCAT', 'ECAT', 'Entry Test'] &&
+      (!('academicLevel' in data) || (data.academicLevel is string && data.academicLevel in ['Matriculation', 'Intermediate', 'Entry Test'])) &&
       data.teacherName is string && data.teacherName.size() >= 2 && data.teacherName.size() <= 100 &&
       data.summary is string && data.summary.size() <= 400 &&
       data.content is string && data.content.size() <= 40000 &&
       data.attachmentUrl is string && data.attachmentUrl.size() <= 400000 &&
       (!('attachments' in data) || isValidAttachmentList(data.attachments)) &&
-      (data.content.size() > 0 || data.attachmentUrl.size() > 0 || ('attachments' in data && data.attachments.size() > 0)) &&
+      (!('resourceType' in data) || (data.resourceType is string && data.resourceType in ['Chapter Notes', 'Revision Notes', 'Solved Exercises', 'Formula Sheet', 'MCQ Practice'])) &&
+      (!('chapterLabel' in data) || (data.chapterLabel is string && data.chapterLabel.size() <= 60)) &&
+      (!('readTimeMinutes' in data) || (data.readTimeMinutes is number && data.readTimeMinutes >= 1 && data.readTimeMinutes <= 180)) &&
+      (!('featured' in data) || data.featured is bool) &&
+      (!('sections' in data) || isValidSectionList(data.sections)) &&
+      (data.content.size() > 0 || data.attachmentUrl.size() > 0 || ('attachments' in data && data.attachments.size() > 0) || ('sections' in data && data.sections.size() > 0)) &&
       data.authorId is string && isValidId(data.authorId) &&
       data.createdAt is timestamp &&
       data.updatedAt is timestamp;
@@ -124,6 +167,10 @@ service cloud.firestore {
         'subjectHighlight',
         'photoUrl',
         'sortOrder',
+        'programCategory',
+        'achievementCategory',
+        'academicYear',
+        'isFeatured',
         'authorId',
         'createdAt',
         'updatedAt'
@@ -135,6 +182,10 @@ service cloud.firestore {
       data.subjectHighlight is string && data.subjectHighlight.size() <= 80 &&
       data.photoUrl is string && data.photoUrl.size() <= 300000 &&
       data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000 &&
+      (!('programCategory' in data) || (data.programCategory is string && data.programCategory in ['matric', 'intermediate', 'mdcat', 'ecat'])) &&
+      (!('achievementCategory' in data) || (data.achievementCategory is string && data.achievementCategory in ['merit', 'position', 'entry', 'progress'])) &&
+      (!('academicYear' in data) || (data.academicYear is string && data.academicYear.size() <= 12)) &&
+      (!('isFeatured' in data) || data.isFeatured is bool) &&
       data.authorId is string && isValidId(data.authorId) &&
       data.createdAt is timestamp &&
       data.updatedAt is timestamp;
@@ -153,6 +204,11 @@ service cloud.firestore {
         'updatedAt'
       ]) &&
       data.keys().hasOnly([
+        'academyName',
+        'tagline',
+        'logoUrl',
+        'admissionsEmail',
+        'phoneNumber',
         'announcementText',
         'announcementActive',
         'campusAddress',
@@ -160,9 +216,16 @@ service cloud.firestore {
         'whatsappNumber',
         'mapEmbedUrl',
         'mapsDirectionsUrl',
+        'heroStatsApproved',
+        'heroStats',
         'updatedBy',
         'updatedAt'
       ]) &&
+      (!('academyName' in data) || (data.academyName is string && data.academyName.size() <= 100)) &&
+      (!('tagline' in data) || (data.tagline is string && data.tagline.size() <= 80)) &&
+      (!('logoUrl' in data) || (data.logoUrl is string && data.logoUrl.size() <= 300000)) &&
+      (!('admissionsEmail' in data) || (data.admissionsEmail is string && data.admissionsEmail.size() <= 120)) &&
+      (!('phoneNumber' in data) || (data.phoneNumber is string && data.phoneNumber.size() <= 40)) &&
       data.announcementText is string && data.announcementText.size() <= 280 &&
       data.announcementActive is bool &&
       data.campusAddress is string && data.campusAddress.size() >= 3 && data.campusAddress.size() <= 200 &&
@@ -170,7 +233,161 @@ service cloud.firestore {
       data.whatsappNumber is string && data.whatsappNumber.size() >= 7 && data.whatsappNumber.size() <= 24 &&
       data.mapEmbedUrl is string && data.mapEmbedUrl.size() <= 600 &&
       data.mapsDirectionsUrl is string && data.mapsDirectionsUrl.size() <= 600 &&
+      (!('heroStatsApproved' in data) || data.heroStatsApproved is bool) &&
+      (!('heroStats' in data) || isValidHeroStatsList(data.heroStats)) &&
       data.updatedBy is string && isValidId(data.updatedBy) &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidProgram(data) {
+      return data.keys().hasAll([
+        'indexLabel', 'title', 'description', 'ctaLabel', 'programChoice', 'imageUrl', 'tags', 'sortOrder', 'authorId', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'indexLabel', 'title', 'description', 'ctaLabel', 'programChoice', 'imageUrl', 'tags', 'featured', 'sortOrder', 'authorId', 'createdAt', 'updatedAt'
+      ]) &&
+      data.indexLabel is string && data.indexLabel.size() >= 1 && data.indexLabel.size() <= 60 &&
+      data.title is string && data.title.size() >= 2 && data.title.size() <= 80 &&
+      data.description is string && data.description.size() >= 2 && data.description.size() <= 400 &&
+      data.ctaLabel is string && data.ctaLabel.size() >= 2 && data.ctaLabel.size() <= 60 &&
+      data.programChoice is string && data.programChoice.size() >= 2 && data.programChoice.size() <= 80 &&
+      data.imageUrl is string && data.imageUrl.size() <= 300000 &&
+      isValidTagList(data.tags) &&
+      (!('featured' in data) || data.featured is bool) &&
+      data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 100 &&
+      data.authorId is string && isValidId(data.authorId) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidFacultyProfile(data) {
+      return data.keys().hasAll([
+        'name', 'subject', 'subjectKey', 'role', 'bio', 'qualification', 'experience', 'departmentLabel', 'imageUrl', 'sortOrder', 'authorId', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'name', 'subject', 'subjectKey', 'role', 'bio', 'qualification', 'experience', 'departmentLabel', 'imageUrl', 'tagLabel', 'sortOrder', 'authorId', 'createdAt', 'updatedAt'
+      ]) &&
+      data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
+      data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 60 &&
+      data.subjectKey is string && data.subjectKey in ['biology', 'chemistry', 'physics', 'mathematics', 'english', 'entry-test'] &&
+      data.role is string && data.role.size() >= 2 && data.role.size() <= 100 &&
+      data.bio is string && data.bio.size() >= 2 && data.bio.size() <= 800 &&
+      data.qualification is string && data.qualification.size() >= 1 && data.qualification.size() <= 120 &&
+      data.experience is string && data.experience.size() >= 1 && data.experience.size() <= 120 &&
+      data.departmentLabel is string && data.departmentLabel.size() >= 1 && data.departmentLabel.size() <= 80 &&
+      data.imageUrl is string && data.imageUrl.size() <= 300000 &&
+      (!('tagLabel' in data) || (data.tagLabel is string && data.tagLabel.size() <= 40)) &&
+      data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 100 &&
+      data.authorId is string && isValidId(data.authorId) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidBoardResult(data) {
+      return data.keys().hasAll([
+        'studentLabel', 'classLevel', 'board', 'marks', 'year', 'recognition', 'sortOrder', 'authorId', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'studentLabel', 'classLevel', 'board', 'marks', 'year', 'recognition', 'sortOrder', 'authorId', 'createdAt', 'updatedAt'
+      ]) &&
+      data.studentLabel is string && data.studentLabel.size() >= 2 && data.studentLabel.size() <= 100 &&
+      data.classLevel is string && data.classLevel in ['9th', '10th', '11th', '12th'] &&
+      data.board is string && data.board.size() >= 2 && data.board.size() <= 80 &&
+      data.marks is string && data.marks.size() >= 1 && data.marks.size() <= 40 &&
+      data.year is string && data.year.size() >= 2 && data.year.size() <= 12 &&
+      data.recognition is string && data.recognition.size() >= 2 && data.recognition.size() <= 80 &&
+      data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000 &&
+      data.authorId is string && isValidId(data.authorId) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidTestimonial(data) {
+      return data.keys().hasAll([
+        'quote', 'headline', 'attributionLabel', 'sortOrder', 'authorId', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'quote', 'headline', 'attributionLabel', 'summary', 'avatarInitial', 'imageUrl', 'featuredOnHome', 'contextLabel', 'sortOrder', 'authorId', 'createdAt', 'updatedAt'
+      ]) &&
+      data.quote is string && data.quote.size() >= 2 && data.quote.size() <= 500 &&
+      data.headline is string && data.headline.size() >= 2 && data.headline.size() <= 120 &&
+      data.attributionLabel is string && data.attributionLabel.size() >= 2 && data.attributionLabel.size() <= 100 &&
+      (!('summary' in data) || (data.summary is string && data.summary.size() <= 400)) &&
+      (!('avatarInitial' in data) || (data.avatarInitial is string && data.avatarInitial.size() <= 8)) &&
+      (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 300000)) &&
+      (!('featuredOnHome' in data) || data.featuredOnHome is bool) &&
+      (!('contextLabel' in data) || (data.contextLabel is string && data.contextLabel.size() <= 80)) &&
+      data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 100 &&
+      data.authorId is string && isValidId(data.authorId) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidFaq(data) {
+      return data.keys().hasAll([
+        'question', 'answer', 'sortOrder', 'authorId', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'question', 'answer', 'sortOrder', 'authorId', 'createdAt', 'updatedAt'
+      ]) &&
+      data.question is string && data.question.size() >= 2 && data.question.size() <= 200 &&
+      data.answer is string && data.answer.size() >= 2 && data.answer.size() <= 1000 &&
+      data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 100 &&
+      data.authorId is string && isValidId(data.authorId) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidCampusGalleryItem(data) {
+      return data.keys().hasAll([
+        'kicker', 'title', 'modalTitle', 'imageUrl', 'sortOrder', 'authorId', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'kicker', 'title', 'modalTitle', 'imageUrl', 'sortOrder', 'authorId', 'createdAt', 'updatedAt'
+      ]) &&
+      data.kicker is string && data.kicker.size() >= 1 && data.kicker.size() <= 80 &&
+      data.title is string && data.title.size() >= 2 && data.title.size() <= 100 &&
+      data.modalTitle is string && data.modalTitle.size() >= 2 && data.modalTitle.size() <= 140 &&
+      data.imageUrl is string && data.imageUrl.size() <= 300000 &&
+      data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 100 &&
+      data.authorId is string && isValidId(data.authorId) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidCampusFacility(data) {
+      return data.keys().hasAll([
+        'icon', 'title', 'description', 'sortOrder', 'authorId', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'icon', 'title', 'description', 'sortOrder', 'authorId', 'createdAt', 'updatedAt'
+      ]) &&
+      data.icon is string && data.icon.size() >= 1 && data.icon.size() <= 50 &&
+      data.title is string && data.title.size() >= 2 && data.title.size() <= 100 &&
+      data.description is string && data.description.size() >= 2 && data.description.size() <= 300 &&
+      data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 100 &&
+      data.authorId is string && isValidId(data.authorId) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidEntrySpotlight(data) {
+      return data.keys().hasAll([
+        'pathwayBadge', 'examTag', 'kicker', 'headline', 'description', 'footerLabel', 'ctaLabel', 'sortOrder', 'authorId', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'pathwayBadge', 'examTag', 'kicker', 'headline', 'description', 'footerLabel', 'ctaLabel', 'sortOrder', 'authorId', 'createdAt', 'updatedAt'
+      ]) &&
+      data.pathwayBadge is string && data.pathwayBadge.size() >= 1 && data.pathwayBadge.size() <= 80 &&
+      data.examTag is string && data.examTag.size() >= 1 && data.examTag.size() <= 30 &&
+      data.kicker is string && data.kicker.size() >= 1 && data.kicker.size() <= 100 &&
+      data.headline is string && data.headline.size() >= 2 && data.headline.size() <= 120 &&
+      data.description is string && data.description.size() >= 2 && data.description.size() <= 500 &&
+      data.footerLabel is string && data.footerLabel.size() >= 1 && data.footerLabel.size() <= 100 &&
+      data.ctaLabel is string && data.ctaLabel.size() >= 1 && data.ctaLabel.size() <= 60 &&
+      data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 100 &&
+      data.authorId is string && isValidId(data.authorId) &&
+      data.createdAt is timestamp &&
       data.updatedAt is timestamp;
     }
 
@@ -205,11 +422,17 @@ service cloud.firestore {
           'title',
           'subject',
           'grade',
+          'academicLevel',
           'teacherName',
           'summary',
           'content',
           'attachmentUrl',
           'attachments',
+          'resourceType',
+          'chapterLabel',
+          'readTimeMinutes',
+          'featured',
+          'sections',
           'updatedAt'
         ]) &&
         isTeacher();
@@ -241,6 +464,10 @@ service cloud.firestore {
           'subjectHighlight',
           'photoUrl',
           'sortOrder',
+          'programCategory',
+          'achievementCategory',
+          'academicYear',
+          'isFeatured',
           'updatedAt'
         ]) &&
         isTeacher();
@@ -265,6 +492,11 @@ service cloud.firestore {
         incoming().updatedBy == request.auth.uid &&
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly([
+          'academyName',
+          'tagline',
+          'logoUrl',
+          'admissionsEmail',
+          'phoneNumber',
           'announcementText',
           'announcementActive',
           'campusAddress',
@@ -272,11 +504,205 @@ service cloud.firestore {
           'whatsappNumber',
           'mapEmbedUrl',
           'mapsDirectionsUrl',
+          'heroStatsApproved',
+          'heroStats',
           'updatedBy',
           'updatedAt'
         ]) &&
         isTeacher();
       allow delete: if false;
+    }
+
+    // Academic Programs: public read, authorized teacher write
+    match /programs/{programId} {
+      allow get: if isValidId(programId);
+      allow list: if true;
+      allow create: if isSignedIn() &&
+        isValidId(programId) &&
+        isValidProgram(incoming()) &&
+        incoming().authorId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isTeacher();
+      allow update: if isSignedIn() &&
+        isValidId(programId) &&
+        isValidProgram(incoming()) &&
+        incoming().authorId == existing().authorId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'indexLabel', 'title', 'description', 'ctaLabel', 'programChoice', 'imageUrl', 'tags', 'featured', 'sortOrder', 'updatedAt'
+        ]) &&
+        isTeacher();
+      allow delete: if isSignedIn() && isValidId(programId) && isTeacher();
+    }
+
+    // Public Faculty Profiles: public read, authorized teacher write
+    match /faculty/{facultyId} {
+      allow get: if isValidId(facultyId);
+      allow list: if true;
+      allow create: if isSignedIn() &&
+        isValidId(facultyId) &&
+        isValidFacultyProfile(incoming()) &&
+        incoming().authorId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isTeacher();
+      allow update: if isSignedIn() &&
+        isValidId(facultyId) &&
+        isValidFacultyProfile(incoming()) &&
+        incoming().authorId == existing().authorId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'subject', 'subjectKey', 'role', 'bio', 'qualification', 'experience', 'departmentLabel', 'imageUrl', 'tagLabel', 'sortOrder', 'updatedAt'
+        ]) &&
+        isTeacher();
+      allow delete: if isSignedIn() && isValidId(facultyId) && isTeacher();
+    }
+
+    // Board Results: public read, authorized teacher write
+    match /boardResults/{resultId} {
+      allow get: if isValidId(resultId);
+      allow list: if true;
+      allow create: if isSignedIn() &&
+        isValidId(resultId) &&
+        isValidBoardResult(incoming()) &&
+        incoming().authorId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isTeacher();
+      allow update: if isSignedIn() &&
+        isValidId(resultId) &&
+        isValidBoardResult(incoming()) &&
+        incoming().authorId == existing().authorId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'studentLabel', 'classLevel', 'board', 'marks', 'year', 'recognition', 'sortOrder', 'updatedAt'
+        ]) &&
+        isTeacher();
+      allow delete: if isSignedIn() && isValidId(resultId) && isTeacher();
+    }
+
+    // Testimonials & Stories: public read, authorized teacher write
+    match /testimonials/{testimonialId} {
+      allow get: if isValidId(testimonialId);
+      allow list: if true;
+      allow create: if isSignedIn() &&
+        isValidId(testimonialId) &&
+        isValidTestimonial(incoming()) &&
+        incoming().authorId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isTeacher();
+      allow update: if isSignedIn() &&
+        isValidId(testimonialId) &&
+        isValidTestimonial(incoming()) &&
+        incoming().authorId == existing().authorId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'quote', 'headline', 'attributionLabel', 'summary', 'avatarInitial', 'imageUrl', 'featuredOnHome', 'contextLabel', 'sortOrder', 'updatedAt'
+        ]) &&
+        isTeacher();
+      allow delete: if isSignedIn() && isValidId(testimonialId) && isTeacher();
+    }
+
+    // Admission FAQs: public read, authorized teacher write
+    match /faqs/{faqId} {
+      allow get: if isValidId(faqId);
+      allow list: if true;
+      allow create: if isSignedIn() &&
+        isValidId(faqId) &&
+        isValidFaq(incoming()) &&
+        incoming().authorId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isTeacher();
+      allow update: if isSignedIn() &&
+        isValidId(faqId) &&
+        isValidFaq(incoming()) &&
+        incoming().authorId == existing().authorId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'question', 'answer', 'sortOrder', 'updatedAt'
+        ]) &&
+        isTeacher();
+      allow delete: if isSignedIn() && isValidId(faqId) && isTeacher();
+    }
+
+    // Campus Gallery: public read, authorized teacher write
+    match /campusGallery/{itemId} {
+      allow get: if isValidId(itemId);
+      allow list: if true;
+      allow create: if isSignedIn() &&
+        isValidId(itemId) &&
+        isValidCampusGalleryItem(incoming()) &&
+        incoming().authorId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isTeacher();
+      allow update: if isSignedIn() &&
+        isValidId(itemId) &&
+        isValidCampusGalleryItem(incoming()) &&
+        incoming().authorId == existing().authorId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'kicker', 'title', 'modalTitle', 'imageUrl', 'sortOrder', 'updatedAt'
+        ]) &&
+        isTeacher();
+      allow delete: if isSignedIn() && isValidId(itemId) && isTeacher();
+    }
+
+    // Campus Facilities: public read, authorized teacher write
+    match /facilities/{facilityId} {
+      allow get: if isValidId(facilityId);
+      allow list: if true;
+      allow create: if isSignedIn() &&
+        isValidId(facilityId) &&
+        isValidCampusFacility(incoming()) &&
+        incoming().authorId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isTeacher();
+      allow update: if isSignedIn() &&
+        isValidId(facilityId) &&
+        isValidCampusFacility(incoming()) &&
+        incoming().authorId == existing().authorId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'icon', 'title', 'description', 'sortOrder', 'updatedAt'
+        ]) &&
+        isTeacher();
+      allow delete: if isSignedIn() && isValidId(facilityId) && isTeacher();
+    }
+
+    // Entry Spotlights (MDCAT/ECAT): public read, authorized teacher write
+    match /entrySpotlights/{spotlightId} {
+      allow get: if isValidId(spotlightId);
+      allow list: if true;
+      allow create: if isSignedIn() &&
+        isValidId(spotlightId) &&
+        isValidEntrySpotlight(incoming()) &&
+        incoming().authorId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isTeacher();
+      allow update: if isSignedIn() &&
+        isValidId(spotlightId) &&
+        isValidEntrySpotlight(incoming()) &&
+        incoming().authorId == existing().authorId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'pathwayBadge', 'examTag', 'kicker', 'headline', 'description', 'footerLabel', 'ctaLabel', 'sortOrder', 'updatedAt'
+        ]) &&
+        isTeacher();
+      allow delete: if isSignedIn() && isValidId(spotlightId) && isTeacher();
     }
 
     // Authorized Teachers allowlist (PII isolated)

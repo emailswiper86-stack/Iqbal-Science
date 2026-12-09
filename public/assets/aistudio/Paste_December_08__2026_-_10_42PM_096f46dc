@@ -1,0 +1,1823 @@
+# IQBAL SCIENCE ACADEMY
+## Technical Architecture — Page-by-Page Functional & Element Blueprint
+
+**Project:** ISA — Knowledge is Power  
+**Scope:** Five standalone HTML pages  
+**Purpose:** Frontend-to-backend integration handoff  
+**Restriction:** Preserve the existing visual design, HTML structure, CSS classes, typography, animations and responsive layouts.
+
+---
+
+# 01. IMPLEMENTATION GUIDELINES
+
+This blueprint is based on the five delivered HTML files and their existing JavaScript interactions.
+
+The next developer should follow these rules:
+
+1. Preserve existing HTML structures and CSS classes.
+2. Populate existing containers with database-driven content.
+3. Preserve existing IDs and `data-*` attributes because the frontend JavaScript relies on them.
+4. Do not replace existing card structures with generic components.
+5. Do not redesign navigation, buttons, modals, filters or forms.
+6. Replace demonstration content with verified ISA information.
+7. Keep frontend presentation separate from backend data operations.
+
+### Important distinction
+
+The blueprint identifies three types of elements:
+
+| Classification | Meaning |
+|---|---|
+| Existing | Already present in the HTML and JavaScript. |
+| Backend Integration | Existing element that needs database/API connectivity. |
+| Recommended Hook | A useful integration identifier that does not currently exist in the HTML. |
+
+Recommended hooks should be added without changing the visual presentation.
+
+---
+
+# 02. SHARED COMPONENTS — ALL FIVE PAGES
+
+These components are repeated across the website.
+
+## A. Header Navigation
+
+| Element | Selector | Label | Destination / Behavior |
+|---|---|---|---|
+| Academy Logo | `header .brand` | ISA Logo | `index.html` |
+| Home | `.nav-links a[href="index.html"]` | Home | Homepage |
+| Study Notes | `.nav-links a[href="notes.html"]` | Study Notes | Notes page |
+| Admissions | `.nav-links a[href="admissions.html"]` | Admissions | Admissions page |
+| Achievers | `.nav-links a[href="achievers.html"]` | Achievers | Achievers page |
+| Faculty | `.nav-links a[href="faculty.html"]` | Faculty | Faculty page |
+| Navigation CTA | `.nav-cta` | Begin your journey | Admissions or inquiry section |
+| Mobile Menu | `#menuToggle` | Menu Icon | Opens/closes `#mobileMenu` |
+
+**Mobile navigation container:**
+
+```text
+#mobileMenu
+```
+
+Behavior:
+- Toggle `.open` when `#menuToggle` is clicked.
+- Update `aria-expanded`.
+- Clicking a navigation link closes the menu.
+- Preserve the existing animation.
+
+The active navigation item must reflect the current page.
+
+### Page-specific header CTA
+
+| Page | Destination |
+|---|---|
+| Home | `admissions.html` |
+| Notes | `admissions.html` |
+| Admissions | `#inquiry` |
+| Achievers | `admissions.html` |
+| Faculty | `admissions.html` |
+
+## B. Footer Navigation
+
+The following links exist on all five pages.
+
+| Label | Destination |
+|---|---|
+| ISA Logo | `index.html` |
+| Home | `index.html` |
+| Study Notes Library | `notes.html` |
+| Admissions & Programs | `admissions.html` |
+| Honor Roll | `achievers.html` |
+| Faculty & Campus | `faculty.html` |
+| Matriculation | Admissions program section |
+| F.Sc Pre-Medical | Admissions program section |
+| Pre-Engineering | Admissions program section |
+| ICS | Admissions program section |
+| MDCAT / ECAT | Admissions program section |
+| Admissions inquiries | Admissions inquiry section |
+
+Selectors:
+
+```css
+.site-footer
+.site-footer .footer-brand
+.site-footer a
+```
+
+## C. Shared Settings
+
+The following information should ideally come from a centralized Academy Settings configuration:
+
+| Data | Existing location |
+|---|---|
+| Academy name | `.brand-copy strong` |
+| Tagline | `.brand-copy span` |
+| Logo | `img[src="logo.png"]` |
+| Footer identity | `.footer-brand` |
+| Contact information | Footer contact elements |
+| Current year | `#year` |
+
+The current year is already populated through JavaScript.
+
+**Announcements:** None of the five HTML files currently contains a dedicated announcement component. Do not introduce a new announcement banner or section without design approval.
+
+---
+
+# 03. PAGE 1 — HOMEPAGE
+
+**File:** `index.html`
+
+**Purpose:** Institutional introduction, academic pathways, brand identity and conversion.
+
+## A. Navigation Links & CTA Buttons
+
+| Label | Selector | Destination |
+|---|---|---|
+| Explore our programs | `.hero .btn-primary` | `admissions.html` |
+| Discover ISA | `.hero .btn-ghost` | `#difference` |
+| Explore matric | `.program-link` (Program 1) | `admissions.html` |
+| Explore pre-medical | `.program-link` (Program 2) | `admissions.html` |
+| Explore programs | `.program-link` (Program 3) | `admissions.html` |
+| Explore entry tests | `.program-link` (Program 4) | `admissions.html` |
+| View programs & admissions | Existing admissions link | `admissions.html` |
+| Explore the honor roll | `.outcomes-link` | `achievers.html` |
+| Explore admissions | `.cta-actions .btn-primary` | `admissions.html` |
+| Meet the academy | `.cta-actions .btn-ghost` | `faculty.html` |
+| Back to top | `#backTop` | `#top` |
+
+Navigation and footer links follow the shared structure.
+
+## B. Interactive UI Elements
+
+| Element | Selector | Behavior |
+|---|---|---|
+| Mobile menu | `#menuToggle` | Opens/closes mobile navigation |
+| Mobile navigation | `#mobileMenu` | Navigates between pages |
+| Back to top | `#backTop` | Scrolls to homepage top |
+| Header scroll state | `.site-header` | Adds `.scrolled` after scrolling |
+| Scroll animations | `.reveal` | Reveals elements when visible |
+
+**Important:** The homepage does not currently contain a search bar, filtering system, carousel, inquiry form or interactive modal.
+
+Its primary interactions are navigation and scrolling.
+
+## C. Dynamic Data Slots
+
+These are the primary areas that can become database-driven without changing their appearance.
+
+### 1. Academic Programs
+
+Container:
+
+```css
+#programs .program-grid
+```
+
+Existing card structure:
+
+```html
+<article class="program-card reveal">
+    <div class="program-card-inner">
+        <div class="program-index">
+            <span>PATHWAY 01</span>
+        </div>
+
+        <h3>Program Name</h3>
+
+        <p>Program Description</p>
+
+        <a class="program-link" href="admissions.html">
+            Explore program
+        </a>
+    </div>
+</article>
+```
+
+Expected database fields:
+
+```text
+id
+program_name
+program_number
+description
+image_url
+admissions_url
+display_order
+is_active
+```
+
+The existing four program presentations should be retained.
+
+### 2. Homepage Statistics
+
+Selector:
+
+```css
+.hero-stats .hero-stat
+```
+
+Expected structure:
+
+```html
+<div class="hero-stat">
+    <b>04</b>
+    <span>Academic pathways</span>
+</div>
+```
+
+The four current values are illustrative design indicators, not verified institutional performance statistics.
+
+Allow the Academy Settings system to control these values if ISA approves publishing real figures.
+
+### 3. Academic Recognition
+
+Container:
+
+```css
+#achievements .recognition-grid
+```
+
+Card:
+
+```css
+.recognition
+```
+
+Expected fields:
+
+```text
+category_number
+category_name
+description
+destination_url
+display_order
+```
+
+These cards represent recognition categories, not individual student results.
+
+### 4. Student Testimonials
+
+Container:
+
+```css
+#voices .voices-grid
+```
+
+Components:
+
+```css
+.voice-feature
+.voice-small
+```
+
+Expected content:
+
+```text
+student_name_or_display_name
+testimonial
+student_image
+academic_program
+display_order
+is_published
+```
+
+Only publish verified, approved testimonials.
+
+### Homepage Dynamic Summary
+
+| Section | Data Source |
+|---|---|
+| Academy identity | Academy Settings |
+| Hero statistics | Approved Academy Settings |
+| Academic programs | Programs |
+| Recognition categories | Achievement Categories |
+| Testimonials | Testimonials |
+
+---
+
+# 04. PAGE 2 — STUDY NOTES LIBRARY
+
+**File:** `notes.html`
+
+**Purpose:** Discover, filter, explore and read educational resources.
+
+This page has the most extensive interactive functionality.
+
+## A. Navigation Links & CTA Buttons
+
+| Label | Selector | Action |
+|---|---|---|
+| Explore study notes | `.notes-hero .btn-primary` | Scroll to `#library` |
+| Discover subjects | `.notes-hero .btn-ghost` | Scroll to `#subjects` |
+| Biology | `.subject-tile[data-subject="Biology"]` | Filter Biology |
+| Chemistry | `.subject-tile[data-subject="Chemistry"]` | Filter Chemistry |
+| Physics | `.subject-tile[data-subject="Physics"]` | Filter Physics |
+| Mathematics | `.subject-tile[data-subject="Mathematics"]` | Filter Mathematics |
+| English | `.subject-tile[data-subject="English"]` | Filter English |
+| Read notes | `.read-link[data-open-reader]` | Open corresponding reader |
+| Open featured notes | `[data-open-reader="cell-structure"]` | Open featured reader |
+| Explore the library | `.featured-section` / `.btn-primary` | Scroll to library |
+| Explore ISA programs | `.archive-cta .btn-ghost` | `admissions.html` |
+| Clear all | `#clearFilters` | Reset filters |
+
+Footer and header follow the shared navigation.
+
+## B. Library Search & Filters
+
+### Search
+
+```html
+<input id="resourceSearch" type="search">
+```
+
+Behavior:
+- Search resource title.
+- Search subject.
+- Search academic level.
+- Search class.
+- Search resource description.
+- Update results immediately.
+
+Backend must provide searchable resource metadata.
+
+### Academic Level
+
+Selector:
+
+```css
+input[name="level"]
+```
+
+Expected values:
+
+```text
+Matriculation
+Intermediate
+Entry Test
+```
+
+Behavior: Checkbox filtering.
+
+### Class Filter
+
+```css
+#classFilter
+```
+
+Values:
+
+```text
+9th
+10th
+11th
+12th
+MDCAT
+ECAT
+```
+
+### Subject Filter
+
+```css
+input[name="subject"]
+```
+
+Values:
+
+```text
+Biology
+Chemistry
+Physics
+Mathematics
+English
+```
+
+### Resource Type
+
+```css
+input[name="type"]
+```
+
+Values:
+
+```text
+Chapter Notes
+Revision Notes
+Solved Exercises
+Formula Sheet
+MCQ Practice
+```
+
+### Sorting
+
+```css
+#sortSelect
+```
+
+Current options:
+
+- Recommended
+- Title A–Z
+- Subject
+- Academic level
+
+The backend should return compatible metadata. Sorting is already implemented on the frontend.
+
+### Active Filters
+
+```css
+#activeFilters
+```
+
+Displays selected filter chips.
+
+Each chip has a remove button generated dynamically.
+
+### Mobile Filter Drawer
+
+| Element | Selector | Behavior |
+|---|---|---|
+| Open filters | `#filterOpen` | Adds `.mobile-open` to `#filterPanel` |
+| Filter panel | `#filterPanel` | Displays mobile filtering interface |
+| Close filters | `#filterClose` | Closes drawer |
+| Clear all | `#clearFilters` | Resets search and filtering |
+
+Escape closes the mobile filter drawer.
+
+### Results
+
+```css
+#resourceGrid
+#resultCount
+#emptyState
+```
+
+Expected behavior:
+
+- Display matching resources.
+- Update the result count.
+- Display the empty state when no resources match.
+
+---
+
+## C. Dynamic Study Notes Card Structure
+
+**Primary integration target:**
+
+```css
+#resourceGrid
+```
+
+Each resource must preserve the existing card structure:
+
+```html
+<article
+    class="resource-card"
+    data-id="resource-id"
+    data-title="Resource Title"
+    data-subject="Biology"
+    data-level="Intermediate"
+    data-class="11th"
+    data-type="Chapter Notes">
+
+    <div class="cover">
+
+        <div class="cover-top">
+            <span>ISA · BIOLOGY</span>
+            <span class="cover-seal"></span>
+        </div>
+
+        <div class="cover-art"></div>
+
+        <h3 class="cover-title">
+            Resource Title
+        </h3>
+
+        <div class="cover-bottom">
+            <span>Chapter 01</span>
+            <span>Study edition</span>
+        </div>
+
+    </div>
+
+    <div class="resource-info">
+
+        <div class="resource-meta">
+            <span class="resource-tag">Biology</span>
+            <span class="resource-tag level">
+                Intermediate · 11th
+            </span>
+        </div>
+
+        <h3>Resource Title</h3>
+
+        <p>Resource Description</p>
+
+        <div class="resource-details">
+            <span>Chapter notes</span>
+            <span>12 min read</span>
+        </div>
+
+        <button
+            class="read-link"
+            data-open-reader="resource-id">
+            Read notes
+        </button>
+
+    </div>
+</article>
+```
+
+### Expected Database Fields
+
+| Field | Purpose |
+|---|---|
+| resource_id | Unique resource identifier |
+| title | Resource title |
+| subject | Biology, Chemistry, etc. |
+| academic_level | Matriculation, Intermediate, Entry Test |
+| class | 9th, 10th, 11th, 12th, MDCAT or ECAT |
+| resource_type | Chapter Notes, Revision Notes, etc. |
+| description | Card description |
+| cover_color | Primary document-cover color |
+| cover_secondary_color | Secondary cover color |
+| cover_accent | Cover accent |
+| chapter_number | Chapter identifier |
+| reading_duration | Estimated reading time |
+| display_order | Resource ordering |
+| is_featured | Featured resource indicator |
+| is_published | Publication status |
+
+**Critical:** The filtering JavaScript reads the existing `data-*` attributes. Preserve their names and compatible values.
+
+---
+
+## D. Featured Resource
+
+Existing container:
+
+```css
+.featured-section .featured-layout
+```
+
+Dynamic information:
+
+- Featured resource title.
+- Subject.
+- Academic level.
+- Chapter.
+- Description.
+- Cover artwork.
+- Associated resource ID.
+
+The featured CTA must open the correct reader:
+
+```html
+data-open-reader="resource-id"
+```
+
+Do not hardcode the featured resource permanently to Biology.
+
+---
+
+## E. Interactive Reader Modal
+
+This is a complete frontend reading interface.
+
+Main container:
+
+```css
+#readerOverlay
+```
+
+Reader structure:
+
+| Element | Selector | Function |
+|---|---|---|
+| Reader title | `#readerResourceName` | Displays resource name |
+| Mobile TOC button | `#mobileTocToggle` | Opens/collapses TOC |
+| Table of contents | `#readerToc` | Chapter navigation |
+| TOC container | `#tocList` | Dynamic section buttons |
+| Reading canvas | `#readerPaper` | Document presentation |
+| Document content | `#paperContent` | Dynamic section content |
+| Subject label | `#paperSubject` | Current subject |
+| Page indicator | `#paperPage` | Section numbering |
+| Information subject | `#infoSubject` | Subject metadata |
+| Information level | `#infoLevel` | Academic level |
+| Information type | `#infoType` | Resource type |
+| Reading progress | `#sideProgress` | Progress visualization |
+| Progress percentage | `#progressPercent` | Current progress |
+| Previous section | `#prevSection` | Previous content |
+| Next section | `#nextSection` | Next content |
+| Decrease font | `#fontDown` | Reduce font size |
+| Increase font | `#fontUp` | Increase font size |
+| Fullscreen | `#fullscreenReader` | Toggle fullscreen |
+| Close reader | `#closeReader` | Close modal |
+
+Additional behavior:
+
+- Clicking the modal background closes it.
+- Escape closes it.
+- TOC buttons navigate between sections.
+- Mobile TOC becomes collapsible.
+- Font size can be adjusted between 12px and 21px.
+- Previous/Next navigation updates progress.
+
+### Reader Database Structure
+
+Recommended relationship:
+
+```text
+Study Resource
+    |
+    └── Resource Sections
+            |
+            ├── Section 01
+            ├── Section 02
+            ├── Section 03
+            └── Section 04
+```
+
+Expected section fields:
+
+```text
+section_id
+resource_id
+section_number
+section_title
+section_subtitle
+content_html
+display_order
+```
+
+The existing frontend expects each resource to have a `sections` collection.
+
+**Important technical detail:** The current reader content is stored in a hardcoded JavaScript `library` object. The functionality developer must replace that hardcoded source with backend-provided resource data while preserving the existing reader interface.
+
+---
+
+# 05. PAGE 3 — ADMISSIONS
+
+**File:** `admissions.html`
+
+**Purpose:** Present academic programs and collect student admission inquiry information.
+
+**Important:** The approved version deliberately excludes fee structures and pricing sections.
+
+## A. Navigation Links & CTA Buttons
+
+| Label | Selector | Destination |
+|---|---|---|
+| Begin your journey | `.nav-cta` | `#inquiry` |
+| Explore programs | `.admissions-hero .btn-primary` | `#programs` |
+| Start your inquiry | `.admissions-hero .btn-ghost` | `#inquiry` |
+| Explore this pathway | `.program-link[data-program-choice]` | Select program and go to inquiry |
+| Start an inquiry | `.final-cta .btn-primary` | `#inquiry` |
+| Meet the academy | `.final-cta .btn-ghost` | `faculty.html` |
+| Admission inquiries | `.footer-contact-item` | `#inquiry` |
+
+## B. Academic Program Selection
+
+Existing container:
+
+```css
+#programs .program-grid
+```
+
+Four current program cards:
+
+1. Matriculation
+2. F.Sc Pre-Medical
+3. F.Sc Pre-Engineering / ICS
+4. MDCAT / ECAT
+
+### Program Selection Hooks
+
+```css
+[data-program-choice]
+```
+
+Existing values:
+
+```text
+Matriculation
+F.Sc Pre-Medical
+Pre-Engineering / ICS
+MDCAT / ECAT
+```
+
+Behavior:
+
+1. Student selects a program card.
+2. Website navigates to the inquiry section.
+3. Corresponding option is selected in `#desiredProgram`.
+
+The backend should retain a consistent relationship between program records and these values.
+
+---
+
+## C. Admission Inquiry Form
+
+### Primary Form
+
+```html
+<form id="isaAdmissionInquiry">
+```
+
+Existing integration attributes:
+
+```text
+data-handoff-target="whatsapp"
+data-integration="whatsapp-admission-handoff"
+data-integration-owner="functionality-team"
+```
+
+The form contains three groups:
+
+| Group | Selector | Purpose |
+|---|---|---|
+| Personal Information | `[data-form-step="1"]` | Student identity |
+| Academic Information | `[data-form-step="2"]` | Current education |
+| Inquiry Details | `[data-form-step="3"]` | Admission preferences |
+
+These are currently grouped sections, not a working multi-step wizard.
+
+### Exact Form Fields
+
+| Field | HTML ID | Name |
+|---|---|---|
+| Student Name | `#studentName` | `student_name` |
+| Parent/Guardian | `#guardianName` | `guardian_name` |
+| Contact Number | `#contactNumber` | `contact_number` |
+| Email | `#emailAddress` | `email_address` |
+| Current Qualification | `#currentQualification` | `current_qualification` |
+| Current Class | `#currentClass` | `current_class` |
+| Desired Program | `#desiredProgram` | `desired_program` |
+| Subject Group | `#subjectGroup` | `subject_group` |
+| Previous Result | `#previousResult` | `previous_result` |
+| Admission Session | `#admissionSession` | `admission_session` |
+| Inquiry Topic | `#inquiryTopic` | `inquiry_topic` |
+| Additional Message | `#additionalMessage` | `additional_message` |
+
+Each field also contains:
+
+```html
+data-message-label="..."
+```
+
+This should be preserved for generating readable WhatsApp messages.
+
+### Required Fields
+
+The existing HTML marks these fields as required:
+
+- Student name.
+- Parent/guardian name.
+- Contact number.
+- Current qualification.
+- Current/last class.
+- Desired program.
+
+Other fields are optional.
+
+---
+
+## D. WhatsApp Integration
+
+### Primary CTA
+
+```html
+<button
+    id="whatsappHandoff"
+    data-integration-target="whatsapp-admission-handoff"
+    data-source-form="isaAdmissionInquiry">
+```
+
+Visible label:
+
+**Continue on WhatsApp**
+
+### Expected Functionality
+
+When clicked:
+
+1. Validate required information.
+2. Read all values from `#isaAdmissionInquiry`.
+3. Generate a formatted admission inquiry message.
+4. Use the academy's verified WhatsApp destination.
+5. Open WhatsApp with the pre-filled message.
+
+Example message structure:
+
+```text
+ISA ADMISSION INQUIRY
+
+Student Name:
+Parent / Guardian:
+Contact Number:
+
+Current Qualification:
+Current Class:
+
+Desired Program:
+Subject Group:
+Previous Result:
+
+Admission Session:
+Inquiry Topic:
+
+Additional Message:
+```
+
+Only populated fields need to be included.
+
+**This is an integration handoff, not a design task.**
+
+The HTML intentionally does not contain the actual WhatsApp destination or message-generation logic.
+
+### Database Consideration
+
+The approved workflow is a WhatsApp handoff.
+
+The current HTML does not implement admission inquiry storage or database submission. Do not assume that clicking WhatsApp automatically creates a database record.
+
+Any separate lead-storage requirement should be explicitly coordinated with the functionality team.
+
+---
+
+## E. FAQ Accordion
+
+Container:
+
+```css
+.faq-list
+```
+
+Individual item:
+
+```css
+.faq-item
+```
+
+Interactive button:
+
+```css
+.faq-question
+```
+
+Behavior:
+
+- Clicking opens the selected answer.
+- Adds `.open` to its `.faq-item`.
+- Updates `aria-expanded`.
+- Closes previously opened FAQ items.
+
+The current questions and answers are static HTML content.
+
+Recommended backend source:
+
+```text
+FAQs
+    question
+    answer
+    display_order
+    is_published
+```
+
+Expected structure:
+
+```html
+<article class="faq-item">
+    <button class="faq-question">
+        Question
+    </button>
+
+    <div class="faq-answer">
+        <div>
+            <p>Answer</p>
+        </div>
+    </div>
+</article>
+```
+
+---
+
+# 06. PAGE 4 — ACHIEVERS
+
+**File:** `achievers.html`
+
+**Purpose:** Showcase board examination achievements, academic distinctions and entry-test success.
+
+## A. Navigation Links & CTA Buttons
+
+| Label | Selector | Destination |
+|---|---|---|
+| Explore the honor roll | `.hero .btn-primary` | `#honor-roll` |
+| View board recognition | `.hero .btn-outline` | `#board-results` |
+| Explore preparation | `.entry-card a` | `admissions.html` |
+| Meet our faculty | `.appreciation .dark-btn` | `faculty.html` |
+| Explore ISA programs | `.final-cta .btn-primary` | `admissions.html` |
+| Begin your admission inquiry | `.final-cta .btn-outline` | `admissions.html#inquiry` |
+
+Header and footer use the shared navigation.
+
+## B. Honor Roll Filters
+
+### Program Filters
+
+Selector:
+
+```css
+[data-program-filter]
+```
+
+Existing values:
+
+| Button | Value |
+|---|---|
+| All achievers | `all` |
+| Matriculation | `matric` |
+| Intermediate | `intermediate` |
+| MDCAT | `mdcat` |
+| ECAT | `ecat` |
+
+The selected button receives `.active` and updates `aria-pressed`.
+
+### Achievement Category Filter
+
+```css
+#achievementFilter
+```
+
+Values:
+
+```text
+all
+merit
+position
+entry
+progress
+```
+
+Behavior:
+
+Program selection and achievement selection work together.
+
+Example:
+
+```text
+Program = MDCAT
+Achievement = Entry Test
+```
+
+Only records matching both conditions are displayed.
+
+---
+
+## C. Dynamic Achiever Gallery
+
+Container:
+
+```css
+#achieverGrid
+```
+
+Individual record:
+
+```css
+.achiever-card
+```
+
+Existing metadata:
+
+```html
+<article
+    class="achiever-card"
+    data-program="matric"
+    data-achievement="position"
+    data-year="2025">
+```
+
+### Expected Card Structure
+
+```html
+<article class="achiever-card">
+
+    <div class="achiever-photo">
+
+        <img src="student-image.jpg">
+
+        <span class="photo-index">
+            ISA · 001
+        </span>
+
+        <span class="achievement-seal">
+            Achievement Icon
+        </span>
+
+    </div>
+
+    <div class="achiever-info">
+
+        <span class="program-label">
+            Matriculation · 2025
+        </span>
+
+        <h3>Student Name</h3>
+
+        <p>Achievement Description</p>
+
+        <div class="achiever-bottom">
+            <span>Position Recognition</span>
+        </div>
+
+    </div>
+
+</article>
+```
+
+### Expected Database Fields
+
+```text
+achiever_id
+student_name
+student_image
+program
+achievement_category
+academic_year
+examination_type
+description
+recognition_label
+board_name
+marks_obtained
+total_marks
+percentage
+display_order
+is_featured
+is_published
+```
+
+Not every card must expose every database field.
+
+The existing gallery is designed for visual profiles rather than a detailed marks table.
+
+---
+
+## D. Featured Honor Roll
+
+Existing selector:
+
+```css
+#honor-roll .honor-layout
+```
+
+Components:
+
+```css
+.featured-achiever
+.feature-stack
+.honor-card
+```
+
+Dynamic records:
+
+**Featured profile**
+
+One large achievement presentation.
+
+**Supporting profiles**
+
+Three smaller honor cards.
+
+Expected data:
+
+- Student portrait.
+- Display name.
+- Academic program.
+- Achievement description.
+- Academic year.
+- Recognition category.
+
+Keep the existing large-feature/small-supporting layout.
+
+---
+
+## E. Board Examination Result Register
+
+Container:
+
+```css
+#board-results
+```
+
+Search:
+
+```css
+#resultSearch
+```
+
+Class filter:
+
+```css
+#classFilter
+```
+
+Academic year filter:
+
+```css
+#resultYearFilter
+```
+
+Table body:
+
+```css
+#resultRows
+```
+
+Empty state:
+
+```css
+#tableEmpty
+```
+
+### Expected Table Structure
+
+Each database result becomes:
+
+```html
+<tr data-class="10th" data-year="2025">
+
+    <td>Student Name</td>
+
+    <td>10th</td>
+
+    <td>Board Name</td>
+
+    <td class="mark-value">
+        1050 / 1100
+    </td>
+
+    <td>2025</td>
+
+    <td>
+        <span class="result-type">
+            Position Holder
+        </span>
+    </td>
+
+</tr>
+```
+
+Expected fields:
+
+```text
+student_id
+student_display_name
+class
+board
+marks_obtained
+total_marks
+academic_year
+recognition_type
+```
+
+### Behavior
+
+- Search matches text in table rows.
+- Class filter filters `data-class`.
+- Year filter filters `data-year`.
+- Empty state appears when no records match.
+
+**The current table does not implement sorting or pagination.**
+
+Those should not be added without considering the existing table design.
+
+---
+
+## F. MDCAT / ECAT Achievers
+
+Existing section:
+
+```css
+.entry-section
+```
+
+Container:
+
+```css
+.entry-grid
+```
+
+Card:
+
+```css
+.entry-card.mdcat
+.entry-card.ecat
+```
+
+These sections need dynamic:
+
+- Achievement category.
+- Student name.
+- Student portrait.
+- Examination name.
+- Entry-test score.
+- Academic year.
+- Description.
+
+The existing Explore preparation links navigate to Admissions.
+
+---
+
+## G. Student Achievement Stories
+
+Container:
+
+```css
+.stories-grid
+```
+
+Individual card:
+
+```css
+.story-card
+```
+
+Expected content:
+
+- Student quotation.
+- Story description.
+- Student portrait.
+- Student name.
+- Academic context.
+
+These should be driven by approved student stories and publication permissions.
+
+### Page 4 Dynamic Summary
+
+| Section | Database Source |
+|---|---|
+| Featured achiever | Achievers |
+| Honor cards | Achievers |
+| Honor Roll grid | Achievers |
+| Board results | Board Results |
+| MDCAT profiles | Entry Test Achievements |
+| ECAT profiles | Entry Test Achievements |
+| Student stories | Student Stories |
+
+**No carousel or achiever-detail modal currently exists.**
+
+---
+
+# 07. PAGE 5 — FACULTY & CAMPUS
+
+**File:** `faculty.html`
+
+**Purpose:** Faculty discovery, institutional facilities, campus photography and location.
+
+## A. Navigation Links & CTA Buttons
+
+| Label | Selector | Destination |
+|---|---|---|
+| Meet our faculty | `.hero .btn-primary` | `#faculty` |
+| Explore our campus | `.hero .btn-outline` | `#campus` |
+| Discover our approach | `.hero .text-link` | `#philosophy` |
+| View profile | `.profile-open` | Opens `#profileModal` |
+| Campus photographs | `.campus-photo` | Opens `#galleryModal` |
+| View on Google Maps | `[data-integration="google-maps"]` | Google Maps integration |
+| Get directions | `[data-integration="directions"]` | Directions integration |
+| Explore admissions | `.visit .btn-primary` | `admissions.html` |
+| Campus information | `.visit .btn-outline` | `#location` |
+| Explore our programs | `.final-cta .btn-primary` | `admissions.html` |
+| Discover our achievers | `.final-cta .btn-outline` | `achievers.html` |
+| Campus location | Footer link | `#location` |
+| Admission inquiry | Footer link | `admissions.html#inquiry` |
+| Back to top | Footer link | `#top` |
+
+## B. Faculty Directory Filters
+
+Container:
+
+```css
+#facultyGrid
+```
+
+Filter buttons:
+
+```css
+.filter-btn[data-filter]
+```
+
+Existing values:
+
+```text
+all
+biology
+chemistry
+physics
+mathematics
+english
+entry-test
+```
+
+Individual faculty records:
+
+```css
+.faculty-card
+```
+
+Existing attributes:
+
+```html
+data-subject="biology"
+data-profile="0"
+```
+
+Behavior:
+
+- Clicking a filter highlights the selected button.
+- Faculty cards matching the subject remain visible.
+- Nonmatching profiles are hidden.
+- `#facultyCount` updates.
+- `#facultyEmpty` appears when no profiles match.
+
+---
+
+## C. Dynamic Faculty Card Structure
+
+Primary integration target:
+
+```css
+#facultyGrid
+```
+
+Existing structure:
+
+```html
+<article
+    class="faculty-card"
+    data-subject="biology"
+    data-profile="0">
+
+    <div class="faculty-image">
+
+        <img src="faculty-photo.jpg">
+
+        <span class="faculty-number">
+            01 / 06
+        </span>
+
+    </div>
+
+    <div class="faculty-info">
+
+        <span class="faculty-subject">
+            Biology
+        </span>
+
+        <h3>Faculty Name</h3>
+
+        <div class="faculty-role">
+            Faculty Designation
+        </div>
+
+        <div class="faculty-bottom">
+
+            <span>Science faculty</span>
+
+            <button class="profile-open">
+                View profile
+            </button>
+
+        </div>
+
+    </div>
+
+</article>
+```
+
+### Expected Database Fields
+
+```text
+faculty_id
+full_name
+profile_image
+subject
+designation
+qualification
+experience
+biography
+display_order
+is_published
+```
+
+### Important Integration Detail
+
+The current faculty profiles are stored in a JavaScript array:
+
+```javascript
+const facultyProfiles = [...]
+```
+
+The modal uses the numerical `data-profile` index to retrieve the corresponding array entry.
+
+When connecting database records, replace this hardcoded array with real faculty data.
+
+**Recommendation:** Use stable faculty IDs or slugs instead of relying exclusively on array positions. Preserve `.faculty-card`, `.profile-open` and the existing modal structure.
+
+---
+
+## D. Faculty Detail Modal
+
+Main container:
+
+```css
+#profileModal
+```
+
+| Element | Selector |
+|---|---|
+| Profile Image | `#profileImage` |
+| Subject | `#profileSubject` |
+| Faculty Name | `#profileName` |
+| Role | `#profileRole` |
+| Biography | `#profileBio` |
+| Qualification | `#profileQualification` |
+| Experience | `#profileExperience` |
+| Close | `[data-close="profileModal"]` |
+
+Behavior:
+
+- Clicking View profile opens the modal.
+- Content changes according to the selected faculty member.
+- Close button dismisses modal.
+- Clicking the modal backdrop dismisses it.
+- Escape closes it.
+- Focus returns to the previously selected element.
+
+The backend must supply all profile information without altering the modal's layout.
+
+---
+
+## E. Campus Photography Gallery
+
+Main container:
+
+```css
+#campusGallery
+```
+
+Image buttons:
+
+```css
+.campus-photo[data-gallery]
+```
+
+Current image categories:
+
+- Classrooms.
+- Science learning.
+- Study spaces.
+
+Clicking an image opens:
+
+```css
+#galleryModal
+```
+
+### Modal Elements
+
+| Element | Selector | Function |
+|---|---|---|
+| Image | `#galleryImage` | Displays selected image |
+| Image title | `#galleryTitle` | Displays caption |
+| Image count | `#galleryCount` | Current image position |
+| Previous | `#galleryPrev` | Previous image |
+| Next | `#galleryNext` | Next image |
+| Close | `[data-close="galleryModal"]` | Closes viewer |
+
+Additional interactions:
+
+- Keyboard Left/Right navigation.
+- Escape closes modal.
+- Mobile swipe navigation.
+- Previous/Next buttons cycle through gallery images.
+
+### Dynamic Campus Image Fields
+
+```text
+image_id
+title
+image_url
+alt_text
+caption
+category
+display_order
+is_published
+```
+
+The current implementation uses:
+
+```javascript
+const campusImages = [...]
+```
+
+Replace this hardcoded array with backend-provided gallery records.
+
+Preserve the existing image viewer.
+
+---
+
+## F. Campus Facilities
+
+Container:
+
+```css
+.facilities
+```
+
+Main layout:
+
+```css
+.facility-layout
+```
+
+Feature image:
+
+```css
+.facility-feature
+```
+
+Facility list:
+
+```css
+.facility-list
+```
+
+Individual entries:
+
+```css
+.facility-item
+```
+
+Expected information:
+
+```text
+facility_id
+facility_name
+description
+image_url
+icon
+display_order
+is_available
+```
+
+Current facility categories:
+
+1. Classrooms.
+2. Science Facilities.
+3. Study Areas.
+4. Student Support.
+
+Only verified facilities should be published as existing ISA facilities.
+
+---
+
+## G. Campus Location & Google Maps
+
+Main location section:
+
+```css
+#location
+```
+
+Map integration container:
+
+```html
+<div
+    id="isaMapIntegration"
+    data-integration-target="campus-map"
+    data-location-status="awaiting-verified-address">
+```
+
+Current map buttons:
+
+| Button | Selector | Integration |
+|---|---|---|
+| View on Google Maps | `[data-integration="google-maps"]` | Opens verified Google Maps destination |
+| Get directions | `[data-integration="directions"]` | Opens directions to campus |
+
+### Expected Academy Location Fields
+
+```text
+academy_name
+full_address
+city
+province
+country
+latitude
+longitude
+google_maps_url
+directions_url
+contact_number
+opening_hours
+```
+
+**Important:** The current map graphic is illustrative. It does not contain the verified campus coordinates.
+
+The functionality developer must replace the current placeholder toast behavior with actual map integration after ISA provides its precise address.
+
+Do not invent coordinates.
+
+---
+
+# 08. RECOMMENDED BACKEND DATA ORGANIZATION
+
+The following is a suggested logical data structure for the functionality developer.
+
+It is not an existing database schema.
+
+| Data Collection / Entity | Used By |
+|---|---|
+| Academy Settings | All pages |
+| Academic Programs | Home, Admissions |
+| Study Resources | Notes |
+| Resource Sections | Notes Reader |
+| Achievement Records | Achievers |
+| Board Examination Results | Achievers |
+| Entry Test Results | Achievers |
+| Student Stories | Home, Achievers |
+| Faculty Profiles | Faculty |
+| Campus Gallery | Faculty |
+| Campus Facilities | Faculty |
+| Campus Location | Faculty |
+| FAQs | Admissions |
+| Testimonials | Home |
+
+### Academy Settings
+
+Suggested fields:
+
+```text
+academy_name
+tagline
+logo_url
+primary_contact
+whatsapp_number
+email
+campus_address
+social_links
+opening_hours
+```
+
+This should be centralized rather than independently hardcoded across pages.
+
+### Admission Inquiries
+
+The existing approved integration is WhatsApp-based.
+
+The form fields are already defined under `#isaAdmissionInquiry`.
+
+Database persistence is not currently part of this frontend contract.
+
+Do not silently change the approved WhatsApp handoff into a database-submission workflow.
+
+---
+
+# 09. EXISTING FRONTEND FUNCTIONALITY AUDIT
+
+This table identifies what is already implemented visually and through client-side JavaScript versus what needs real integration.
+
+| Feature | Existing Frontend | Backend Integration |
+|---|---|---|
+| Shared navigation | ✅ | None |
+| Mobile navigation | ✅ | None |
+| Homepage program cards | ✅ | Dynamic programs |
+| Homepage testimonials | ✅ | Verified testimonials |
+| Notes search | ✅ | Live resource data |
+| Notes filtering | ✅ | Live resource data |
+| Notes sorting | ✅ | Live resource data |
+| Notes reader | ✅ | Dynamic resource content |
+| Admissions program selection | ✅ | Dynamic program configuration |
+| Admission inquiry form | ✅ | WhatsApp handoff |
+| WhatsApp message generation | ❌ | Required |
+| FAQ accordion | ✅ | Optional dynamic FAQ data |
+| Achiever filtering | ✅ | Live achiever records |
+| Board results filtering | ✅ | Live board results |
+| Faculty filters | ✅ | Live faculty records |
+| Faculty detail modal | ✅ | Dynamic profiles |
+| Campus gallery viewer | ✅ | Dynamic image collection |
+| Campus location display | ✅ | Verified location |
+| Google Maps integration | ❌ | Required |
+| Directions integration | ❌ | Required |
+
+---
+
+# 10. CRITICAL INTEGRATION RULES
+
+These are the most important instructions for the next AI developer.
+
+### Rule 1 — Preserve DOM Contracts
+
+Do not rename existing integration identifiers:
+
+```text
+#resourceGrid
+#readerOverlay
+#isaAdmissionInquiry
+#whatsappHandoff
+#achieverGrid
+#resultRows
+#facultyGrid
+#profileModal
+#galleryModal
+#isaMapIntegration
+```
+
+The existing JavaScript relies on these identifiers.
+
+### Rule 2 — Preserve Card Structures
+
+Backend data must populate the existing card markup.
+
+Do not replace:
+
+```text
+.resource-card
+.achiever-card
+.program-card
+.faculty-card
+.story-card
+```
+
+with generic alternative components.
+
+### Rule 3 — Preserve Data Attributes
+
+Filtering depends on existing metadata.
+
+Examples:
+
+```text
+data-subject
+data-level
+data-class
+data-type
+data-program
+data-achievement
+data-year
+data-filter
+data-program-filter
+data-open-reader
+```
+
+Changing their names or expected values will break existing interactions unless the corresponding JavaScript is updated.
+
+### Rule 4 — Replace Demonstration Content
+
+The current pages contain illustrative content, including:
+
+- Sample study resources.
+- Demonstration achievers.
+- Illustrative examination results.
+- Demonstration faculty profiles.
+- Stock campus photography.
+- Sample testimonials.
+
+These must be replaced with approved ISA information before publication.
+
+### Rule 5 — Keep Design and Functionality Separate
+
+The backend developer is responsible for connecting real data and functionality to the established interface.
+
+The existing visual design should remain the presentation layer.
+
+---
+
+# FINAL HANDOFF — DEVELOPMENT PRIORITIES
+
+I recommend implementing backend integration in this order:
+
+| Priority | Task | Pages |
+|---|---|---|
+| 1 | Academy Settings and shared content | All |
+| 2 | Academic Programs | 1, 3 |
+| 3 | Admission WhatsApp integration | 3 |
+| 4 | Study Notes database and reader | 2 |
+| 5 | Achievers and board results | 4 |
+| 6 | Faculty profiles | 5 |
+| 7 | Campus gallery and location | 5 |
+| 8 | Testimonials and student stories | 1, 4 |
+| 9 | Dynamic FAQs | 3 |
+
+## Final Instruction to the Next AI Developer
+
+**The five HTML files are the approved visual frontend. Your responsibility is to make them functional, not redesign them.**
+
+Treat existing HTML IDs, CSS classes, card structures and data attributes as integration contracts.
+
+Any necessary structural changes should be limited to adding backend integration hooks or replacing static demonstration content with dynamic data.
+
+The final result must retain the existing ISA visual identity, responsive behavior, animations, interactions and page layouts.
+
+**Design phase: Complete.**  
+**Functional integration phase: Ready to begin.**

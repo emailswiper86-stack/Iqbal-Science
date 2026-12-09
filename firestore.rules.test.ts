@@ -18,10 +18,28 @@ test('email_verified == true is enforced whenever token.email is checked', () =>
   assert.match(rulesText, /request\.auth\.token\.email_verified\s*==\s*true/);
 });
 
-test('all 4 blueprint collections plus admins have explicit match blocks', () => {
-  for (const col of ['/notes/{noteId}', '/achievers/{achieverId}', '/settings/{settingId}', '/teachers/{teacherId}', '/admins/{adminId}']) {
+test('all 9 blueprint collections plus admins have explicit match blocks', () => {
+  for (const col of [
+    '/notes/{noteId}',
+    '/achievers/{achieverId}',
+    '/settings/{settingId}',
+    '/programs/{programId}',
+    '/faculty/{facultyId}',
+    '/boardResults/{resultId}',
+    '/testimonials/{testimonialId}',
+    '/faqs/{faqId}',
+    '/teachers/{teacherId}',
+    '/admins/{adminId}',
+  ]) {
     assert.ok(rulesText.includes(`match ${col}`), `Missing match block for ${col}`);
   }
+});
+
+test('notes schema supports English, 11th, 12th, MDCAT, ECAT and reader sections', () => {
+  assert.ok(rulesText.includes("'English'"));
+  assert.ok(rulesText.includes("'11th'") && rulesText.includes("'12th'"));
+  assert.ok(rulesText.includes("'MDCAT'") && rulesText.includes("'ECAT'"));
+  assert.ok(rulesText.includes('isValidSectionList'));
 });
 
 test('isValidId guards document path variables and keys().hasOnly prevents shadow fields', () => {
@@ -29,6 +47,11 @@ test('isValidId guards document path variables and keys().hasOnly prevents shado
   assert.match(rulesText, /isValidId\(noteId\)/);
   assert.match(rulesText, /isValidId\(achieverId\)/);
   assert.match(rulesText, /isValidId\(settingId\)/);
+  assert.match(rulesText, /isValidId\(programId\)/);
+  assert.match(rulesText, /isValidId\(facultyId\)/);
+  assert.match(rulesText, /isValidId\(resultId\)/);
+  assert.match(rulesText, /isValidId\(testimonialId\)/);
+  assert.match(rulesText, /isValidId\(faqId\)/);
   assert.match(rulesText, /isValidId\(teacherId\)/);
   assert.match(rulesText, /data\.keys\(\)\.hasOnly\(/);
   assert.match(rulesText, /affectedKeys\(\)\.hasOnly\(/);
@@ -42,7 +65,7 @@ test('PII collection /teachers enforces admin or owner read isolation and admin-
   assert.match(teachersSection, /allow create: if isAdmin\(\)/);
 });
 
-test('timestamps and authorId immutability are enforced on notes and achievers', () => {
+test('timestamps and authorId immutability are enforced on mutable public collections', () => {
   assert.match(rulesText, /incoming\(\)\.createdAt == request\.time/);
   assert.match(rulesText, /incoming\(\)\.updatedAt == request\.time/);
   assert.match(rulesText, /incoming\(\)\.authorId == existing\(\)\.authorId/);

@@ -13,14 +13,20 @@
         },
         "subject": {
           "type": "string",
-          "description": "Academic science subject category.",
-          "enum": ["Physics", "Chemistry", "Biology", "Mathematics", "Computer Science"],
+          "description": "Academic subject category.",
+          "enum": ["Physics", "Chemistry", "Biology", "Mathematics", "English", "Computer Science"],
           "maxLength": 40
         },
         "grade": {
           "type": "string",
-          "description": "Target class or grade level.",
-          "enum": ["9th", "10th", "1st Year", "2nd Year", "Entry Test"],
+          "description": "Target class, grade level, or entry test.",
+          "enum": ["9th", "10th", "11th", "12th", "1st Year", "2nd Year", "MDCAT", "ECAT", "Entry Test"],
+          "maxLength": 30
+        },
+        "academicLevel": {
+          "type": "string",
+          "description": "Academic level classification shown in Study Notes filters.",
+          "enum": ["Matriculation", "Intermediate", "Entry Test"],
           "maxLength": 30
         },
         "teacherName": {
@@ -47,6 +53,29 @@
         "attachments": {
           "type": "array",
           "description": "List of attached study files or handwritten note page images (max 10)."
+        },
+        "resourceType": {
+          "type": "string",
+          "description": "Study resource format.",
+          "enum": ["Chapter Notes", "Revision Notes", "Solved Exercises", "Formula Sheet", "MCQ Practice"],
+          "maxLength": 40
+        },
+        "chapterLabel": {
+          "type": "string",
+          "description": "Short chapter or unit label shown on note cover.",
+          "maxLength": 60
+        },
+        "readTimeMinutes": {
+          "type": "number",
+          "description": "Estimated reading time in minutes."
+        },
+        "featured": {
+          "type": "boolean",
+          "description": "Whether this resource is highlighted as a featured study note."
+        },
+        "sections": {
+          "type": "array",
+          "description": "Optional structured HTML chapter sections for multi-section reader navigation."
         },
         "authorId": {
           "type": "string",
@@ -122,6 +151,27 @@
           "type": "number",
           "description": "Display ordering index."
         },
+        "programCategory": {
+          "type": "string",
+          "description": "Program filter category.",
+          "enum": ["matric", "intermediate", "mdcat", "ecat"],
+          "maxLength": 24
+        },
+        "achievementCategory": {
+          "type": "string",
+          "description": "Distinction filter category.",
+          "enum": ["merit", "position", "entry", "progress"],
+          "maxLength": 24
+        },
+        "academicYear": {
+          "type": "string",
+          "description": "Academic year tag.",
+          "maxLength": 12
+        },
+        "isFeatured": {
+          "type": "boolean",
+          "description": "Whether highlighted in the featured honor roll section."
+        },
         "authorId": {
           "type": "string",
           "description": "Firebase Auth UID of the teacher who created the record.",
@@ -155,17 +205,42 @@
     },
     "AcademySettings": {
       "title": "AcademySettings",
-      "description": "Academy-wide announcement ticker, campus info, WhatsApp contact, and Google Maps embed URL.",
+      "description": "Academy-wide branding, campus info, WhatsApp contact, hero stats approval, and Google Maps URLs.",
       "type": "object",
       "properties": {
+        "academyName": {
+          "type": "string",
+          "description": "Official academy display name.",
+          "maxLength": 100
+        },
+        "tagline": {
+          "type": "string",
+          "description": "Official motto/tagline.",
+          "maxLength": 80
+        },
+        "logoUrl": {
+          "type": "string",
+          "description": "Academy logo URL or compressed uploaded Data URL.",
+          "maxLength": 300000
+        },
+        "admissionsEmail": {
+          "type": "string",
+          "description": "Admissions contact email address.",
+          "maxLength": 120
+        },
+        "phoneNumber": {
+          "type": "string",
+          "description": "Public phone/contact number displayed on Campus & Footer.",
+          "maxLength": 40
+        },
         "announcementText": {
           "type": "string",
-          "description": "Top notice bar text.",
+          "description": "Top notice text (used in Teacher Portal settings).",
           "maxLength": 280
         },
         "announcementActive": {
           "type": "boolean",
-          "description": "Whether the top announcement ticker is active."
+          "description": "Whether announcement notice is active."
         },
         "campusAddress": {
           "type": "string",
@@ -195,6 +270,14 @@
           "description": "Google Maps directions link.",
           "maxLength": 600
         },
+        "heroStatsApproved": {
+          "type": "boolean",
+          "description": "Whether approved custom hero stats replace homepage illustrative figures."
+        },
+        "heroStats": {
+          "type": "array",
+          "description": "Up to 4 hero statistics objects ({ value, label })."
+        },
         "updatedBy": {
           "type": "string",
           "description": "Firebase Auth UID of the teacher who last updated settings.",
@@ -219,6 +302,150 @@
         "updatedBy",
         "updatedAt"
       ]
+    },
+    "AcademicProgram": {
+      "title": "AcademicProgram",
+      "description": "Academic pathway card displayed on Homepage and Admissions page.",
+      "type": "object",
+      "properties": {
+        "indexLabel": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "description": { "type": "string", "minLength": 2, "maxLength": 400 },
+        "ctaLabel": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "programChoice": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "imageUrl": { "type": "string", "maxLength": 300000 },
+        "tags": { "type": "array", "description": "Subject/class badges (max 6)." },
+        "featured": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["indexLabel", "title", "description", "ctaLabel", "programChoice", "imageUrl", "tags", "sortOrder", "authorId", "createdAt", "updatedAt"]
+    },
+    "PublicFacultyMember": {
+      "title": "PublicFacultyMember",
+      "description": "Publicly visible faculty profile card and bio modal content.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "subject": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "subjectKey": { "type": "string", "enum": ["biology", "chemistry", "physics", "mathematics", "english", "entry-test"], "maxLength": 24 },
+        "role": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "bio": { "type": "string", "minLength": 2, "maxLength": 800 },
+        "qualification": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "experience": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "departmentLabel": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "imageUrl": { "type": "string", "maxLength": 300000 },
+        "tagLabel": { "type": "string", "maxLength": 40 },
+        "sortOrder": { "type": "number" },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "subject", "subjectKey", "role", "bio", "qualification", "experience", "departmentLabel", "imageUrl", "sortOrder", "authorId", "createdAt", "updatedAt"]
+    },
+    "BoardResultEntry": {
+      "title": "BoardResultEntry",
+      "description": "Board examination recognition row displayed in Achievers register.",
+      "type": "object",
+      "properties": {
+        "studentLabel": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "classLevel": { "type": "string", "enum": ["9th", "10th", "11th", "12th"], "maxLength": 12 },
+        "board": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "marks": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "year": { "type": "string", "minLength": 2, "maxLength": 12 },
+        "recognition": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "sortOrder": { "type": "number" },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentLabel", "classLevel", "board", "marks", "year", "recognition", "sortOrder", "authorId", "createdAt", "updatedAt"]
+    },
+    "StudentTestimonial": {
+      "title": "StudentTestimonial",
+      "description": "Student story or perspective displayed on Homepage and Achievers page.",
+      "type": "object",
+      "properties": {
+        "quote": { "type": "string", "minLength": 2, "maxLength": 500 },
+        "headline": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "attributionLabel": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "summary": { "type": "string", "maxLength": 400 },
+        "avatarInitial": { "type": "string", "maxLength": 8 },
+        "imageUrl": { "type": "string", "maxLength": 300000 },
+        "featuredOnHome": { "type": "boolean" },
+        "contextLabel": { "type": "string", "maxLength": 80 },
+        "sortOrder": { "type": "number" },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["quote", "headline", "attributionLabel", "sortOrder", "authorId", "createdAt", "updatedAt"]
+    },
+    "AdmissionFaq": {
+      "title": "AdmissionFaq",
+      "description": "Frequently asked admission question and answer.",
+      "type": "object",
+      "properties": {
+        "question": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "answer": { "type": "string", "minLength": 2, "maxLength": 1000 },
+        "sortOrder": { "type": "number" },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["question", "answer", "sortOrder", "authorId", "createdAt", "updatedAt"]
+    },
+    "CampusGalleryItem": {
+      "title": "CampusGalleryItem",
+      "description": "Campus photograph displayed in Faculty & Campus gallery and lightbox.",
+      "type": "object",
+      "properties": {
+        "kicker": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "modalTitle": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "imageUrl": { "type": "string", "maxLength": 300000 },
+        "sortOrder": { "type": "number" },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["kicker", "title", "modalTitle", "imageUrl", "sortOrder", "authorId", "createdAt", "updatedAt"]
+    },
+    "CampusFacility": {
+      "title": "CampusFacility",
+      "description": "Campus facility item displayed on Faculty & Campus page.",
+      "type": "object",
+      "properties": {
+        "icon": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "description": { "type": "string", "minLength": 2, "maxLength": 300 },
+        "sortOrder": { "type": "number" },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["icon", "title", "description", "sortOrder", "authorId", "createdAt", "updatedAt"]
+    },
+    "EntrySpotlight": {
+      "title": "EntrySpotlight",
+      "description": "Competitive entry-test (MDCAT/ECAT) recognition card on Achievers page.",
+      "type": "object",
+      "properties": {
+        "pathwayBadge": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "examTag": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "kicker": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "headline": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "description": { "type": "string", "minLength": 2, "maxLength": 500 },
+        "footerLabel": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "ctaLabel": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "sortOrder": { "type": "number" },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["pathwayBadge", "examTag", "kicker", "headline", "description", "footerLabel", "ctaLabel", "sortOrder", "authorId", "createdAt", "updatedAt"]
     },
     "TeacherMember": {
       "title": "TeacherMember",
@@ -271,6 +498,38 @@
     "/settings/{settingId}": {
       "schema": { "$ref": "#/entities/AcademySettings" },
       "description": "Academy configuration document ('academy') publicly readable and writable by teachers."
+    },
+    "/programs/{programId}": {
+      "schema": { "$ref": "#/entities/AcademicProgram" },
+      "description": "Academic pathway cards displayed on Homepage and Admissions."
+    },
+    "/faculty/{facultyId}": {
+      "schema": { "$ref": "#/entities/PublicFacultyMember" },
+      "description": "Public faculty profiles rendered on Faculty & Campus."
+    },
+    "/campusGallery/{itemId}": {
+      "schema": { "$ref": "#/entities/CampusGalleryItem" },
+      "description": "Campus photography items rendered on Faculty & Campus."
+    },
+    "/facilities/{facilityId}": {
+      "schema": { "$ref": "#/entities/CampusFacility" },
+      "description": "Campus facility items rendered on Faculty & Campus."
+    },
+    "/boardResults/{resultId}": {
+      "schema": { "$ref": "#/entities/BoardResultEntry" },
+      "description": "Board recognition rows rendered on Achievers."
+    },
+    "/entrySpotlights/{spotlightId}": {
+      "schema": { "$ref": "#/entities/EntrySpotlight" },
+      "description": "MDCAT and ECAT spotlight cards rendered on Achievers."
+    },
+    "/testimonials/{testimonialId}": {
+      "schema": { "$ref": "#/entities/StudentTestimonial" },
+      "description": "Student testimonials and stories rendered on Homepage and Achievers."
+    },
+    "/faqs/{faqId}": {
+      "schema": { "$ref": "#/entities/AdmissionFaq" },
+      "description": "Admissions FAQ accordion entries."
     },
     "/teachers/{teacherId}": {
       "schema": { "$ref": "#/entities/TeacherMember" },

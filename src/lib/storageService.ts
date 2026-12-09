@@ -52,9 +52,18 @@ export function fileToDataUrl(file: Blob): Promise<string> {
 
 export async function compressImageFile(
   file: File,
-  options: { maxDimension: number; quality: number },
+  options: {
+    maxDimension: number;
+    quality: number;
+    preserveTransparency?: boolean;
+  },
 ): Promise<{ blob: Blob; dataUrl: string; mimeType: string }> {
   const sourceDataUrl = await fileToDataUrl(file);
+  const keepAlpha =
+    Boolean(options.preserveTransparency) &&
+    (file.type === 'image/png' ||
+      file.type === 'image/webp' ||
+      /\.(png|webp)$/i.test(file.name));
   return new Promise((resolve) => {
     const img = new Image();
     img.onload = () => {
@@ -78,23 +87,35 @@ export async function compressImageFile(
         });
         return;
       }
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, targetW, targetH);
+      if (!keepAlpha) {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, targetW, targetH);
+      }
       ctx.drawImage(img, 0, 0, targetW, targetH);
 
-      const outputMime = 'image/jpeg';
-      const compressedDataUrl = canvas.toDataURL(outputMime, options.quality);
-      canvas.toBlob(
-        (blob) => {
-          resolve({
-            blob: blob ?? file,
-            dataUrl: compressedDataUrl,
-            mimeType: outputMime,
-          });
-        },
-        outputMime,
-        options.quality,
-      );
+      const outputMime = keepAlpha ? 'image/png' : 'image/jpeg';
+      let compressedDataUrl = keepAlpha
+        ? canvas.toDataURL('image/png')
+        : canvas.toDataURL('image/jpeg', options.quality);
+      let finalMime = outputMime;
+
+      if (keepAlpha && compressedDataUrl.length > 260000) {
+        finalMime = 'image/webp';
+        compressedDataUrl = canvas.toDataURL('image/webp', options.quality);
+        if (compressedDataUrl.length > 260000) {
+          finalMime = 'image/jpeg';
+          ctx.globalCompositeOperation = 'destination-over';
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, targetW, targetH);
+          compressedDataUrl = canvas.toDataURL('image/jpeg', options.quality);
+        }
+      }
+
+      resolve({
+        blob: dataUrlToBlob(compressedDataUrl, file, finalMime),
+        dataUrl: compressedDataUrl,
+        mimeType: finalMime,
+      });
     };
     img.onerror = () => {
       resolve({
@@ -105,6 +126,22 @@ export async function compressImageFile(
     };
     img.src = sourceDataUrl;
   });
+}
+
+function dataUrlToBlob(dataUrl: string, fallback: Blob, mimeType: string): Blob {
+  try {
+    const commaIdx = dataUrl.indexOf(',');
+    if (commaIdx === -1) return fallback;
+    const base64 = dataUrl.slice(commaIdx + 1);
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return new Blob([bytes], { type: mimeType });
+  } catch {
+    return fallback;
+  }
 }
 
 async function tryFirebaseStorageUpload(
@@ -210,21 +247,29 @@ export async function uploadStudyFile(
   };
 }
 
-export async function uploadAchieverPhoto(
+export async function uploadCompressedImage(
   file: File,
+  folder = 'uploads',
   onProgress?: (percent: number) => void,
 ): Promise<string> {
   onProgress?.(15);
   const compressed = await compressImageFile(file, {
-    maxDimension: 400,
-    quality: 0.85,
+    maxDimension: 600,
+    quality: 0.82,
+    preserveTransparency: folder === 'branding',
   });
   onProgress?.(45);
 
   if (auth.currentUser) {
     try {
       const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-      const storagePath = `achievers/${Date.now()}_${safeName}.jpg`;
+      const ext =
+        compressed.mimeType === 'image/png'
+          ? 'png'
+          : compressed.mimeType === 'image/webp'
+            ? 'webp'
+            : 'jpg';
+      const storagePath = `${folder}/${Date.now()}_${safeName}.${ext}`;
       const url = await tryFirebaseStorageUpload(
         compressed.blob,
         storagePath,
@@ -232,12 +277,19 @@ export async function uploadAchieverPhoto(
       );
       return url;
     } catch {
-      // Fallback to compressed 400x400 Data URL (fits directly inside Firestore photoUrl)
+      // Fallback cleanly to compressed Data URL so uploads never fail
     }
   }
 
   onProgress?.(100);
   return compressed.dataUrl;
+}
+
+export async function uploadAchieverPhoto(
+  file: File,
+  onProgress?: (percent: number) => void,
+): Promise<string> {
+  return uploadCompressedImage(file, 'achievers', onProgress);
 }
 
 export async function resolveAttachmentUrl(url: string): Promise<string> {
@@ -247,17 +299,65 @@ export async function resolveAttachmentUrl(url: string): Promise<string> {
   return resolved ?? '';
 }
 
+function decodeBase64Utf8(base64: string): string {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new TextDecoder('utf-8', { fatal: false }).decode(bytes);
+}
+
+export async function resolveRenderableUrl(
+  url: string,
+  mimeHint?: string,
+): Promise<{
+  rawResolvedUrl: string;
+  renderUrl: string;
+  objectUrl?: string;
+  isDataOrLocal: boolean;
+}> {
+  const rawResolvedUrl = await resolveAttachmentUrl(url);
+  if (!rawResolvedUrl) {
+    return { rawResolvedUrl: '', renderUrl: '', isDataOrLocal: true };
+  }
+  if (rawResolvedUrl.startsWith('data:')) {
+    const mimeMatch = /^data:([^;,]+)/i.exec(rawResolvedUrl);
+    const mime = mimeMatch?.[1] || mimeHint || 'application/octet-stream';
+    const blob = dataUrlToBlob(rawResolvedUrl, new Blob([]), mime);
+    if (blob.size > 0) {
+      const objectUrl = URL.createObjectURL(blob);
+      return {
+        rawResolvedUrl,
+        renderUrl: objectUrl,
+        objectUrl,
+        isDataOrLocal: true,
+      };
+    }
+    return {
+      rawResolvedUrl,
+      renderUrl: rawResolvedUrl,
+      isDataOrLocal: true,
+    };
+  }
+  return {
+    rawResolvedUrl,
+    renderUrl: rawResolvedUrl,
+    isDataOrLocal: false,
+  };
+}
+
 export async function readTextFromUrlOrData(url: string): Promise<string> {
   const resolved = await resolveAttachmentUrl(url);
   if (!resolved) return '';
-  if (resolved.startsWith('data:text/')) {
+  if (resolved.startsWith('data:')) {
     const commaIdx = resolved.indexOf(',');
     if (commaIdx === -1) return '';
     const meta = resolved.slice(0, commaIdx);
     const body = resolved.slice(commaIdx + 1);
     if (meta.includes(';base64')) {
       try {
-        return atob(body);
+        return decodeBase64Utf8(body);
       } catch {
         return '';
       }
@@ -266,4 +366,50 @@ export async function readTextFromUrlOrData(url: string): Promise<string> {
   }
   const resp = await fetch(resolved);
   return await resp.text();
+}
+
+export async function triggerAttachmentDownload(
+  url: string,
+  filename: string,
+  mimeHint?: string,
+): Promise<boolean> {
+  const resolved = await resolveRenderableUrl(url, mimeHint);
+  if (!resolved.renderUrl) return false;
+
+  const link = document.createElement('a');
+  link.href = resolved.renderUrl;
+  link.download = filename || 'study-material';
+  if (!resolved.objectUrl) {
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+  }
+  link.style.display = 'none';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+
+  if (resolved.objectUrl) {
+    window.setTimeout(() => {
+      URL.revokeObjectURL(resolved.objectUrl!);
+    }, 60000);
+  }
+  return true;
+}
+
+export function triggerTextContentDownload(
+  content: string,
+  filename: string,
+): void {
+  const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = objectUrl;
+  link.download = filename || 'study-note.txt';
+  link.style.display = 'none';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  window.setTimeout(() => {
+    URL.revokeObjectURL(objectUrl);
+  }, 60000);
 }
